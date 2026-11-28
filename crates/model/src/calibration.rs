@@ -5,10 +5,15 @@ use crate::DisplayRotation;
 use crate::RawAxisValue;
 use crate::Region;
 use crate::SurfaceFit;
+use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::UnitsPerMm;
 use smearor_commons_geometry::Vec2;
+use smearor_commons_layout::Seat;
+use smearor_commons_layout::SeatPose;
+use smearor_commons_layout::TableSide;
 
 /// Device calibration: converts raw device coordinates into millimeters.
 ///
@@ -83,6 +88,26 @@ impl Calibration {
         } else {
             Millimeters::new(0.0)
         }
+    }
+
+    /// The virtual seat pose a touch at `pos` implies: the nearest
+    /// calibrated edge carries it, the touch's fraction along that
+    /// edge pins `offset`, and the seat faces the table's inside
+    /// ([`TableSide`]'s canonical orientation).
+    pub fn seat_pose_at(&self, pos: Vec2<Millimeters>) -> SeatPose {
+        let bounds = Rect::new(
+            Vec2::<Millimeters>::ZERO,
+            Vec2::from_mm(self.width_mm(), self.height_mm()),
+        );
+        let side = TableSide::nearest_edge(pos, bounds);
+        let offset = match side {
+            TableSide::Bottom | TableSide::Top => pos.x / self.width_mm().as_f64(),
+            TableSide::Left | TableSide::Right => pos.y / self.height_mm().as_f64(),
+        };
+        SeatPose::new(
+            Seat::at(side, Fraction::new(offset.clamp(0.0, 1.0))),
+            side.to_quarter_turn().to_rotation_rad(),
+        )
     }
 
     /// The whole usable surface as a [`crate::Region`] in millimeters -

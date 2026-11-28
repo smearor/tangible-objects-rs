@@ -32,7 +32,6 @@ use tokio::sync::oneshot;
 use crate::language_loader;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
-use crate::shared_state::single_touch;
 
 /// Suppression radius a GUI-created dead zone takes (mm).
 const DEAD_ZONE_RADIUS_MM: f64 = 20.0;
@@ -103,7 +102,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
             let Ok(s) = state_add.lock() else {
                 return;
             };
-            let Some(touch) = single_touch(&s) else {
+            let Some(touch) = s.single_touch() else {
                 return;
             };
             DeadZone::new(
@@ -165,7 +164,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
             auto_vis.set(0);
         }
         was_open.set(open);
-        add_btn_tick.set_sensitive(single_touch(&s).is_some());
+        add_btn_tick.set_sensitive(s.single_touch().is_some());
         let mut rows = rows_tick.borrow_mut();
         let names: Vec<&DeadZoneName> = s.dead_zones.iter().map(|zone| &zone.name).collect();
         let stale = rows.len() != names.len()

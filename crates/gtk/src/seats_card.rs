@@ -18,14 +18,7 @@ use gtk4::Orientation;
 use gtk4::glib::ControlFlow;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
-use smearor_commons_geometry::Fraction;
-use smearor_commons_geometry::Millimeters;
-use smearor_commons_geometry::Rect;
-use smearor_commons_geometry::Vec2;
-use smearor_commons_layout::Seat;
-use smearor_commons_layout::SeatPose;
 use smearor_commons_layout::TableSide;
-use tangible_objects_model::Calibration;
 use tangible_objects_model::Owner;
 use tangible_objects_model::SeatId;
 use tangible_objects_model::SeatMarkerState;
@@ -116,7 +109,7 @@ pub fn create_seats_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
             let (Some(touch), Some(calibration)) = (s.single_touch(), s.calibration) else {
                 return;
             };
-            (next_seat_name(&s), seat_pose_at(&calibration, touch.pos))
+            (next_seat_name(&s), calibration.seat_pose_at(touch.pos))
         };
         let (reply, _ignored) = oneshot::channel();
         send_command(
@@ -261,26 +254,6 @@ pub fn create_seats_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
     body.append(&grid);
     body.append(&add_button);
     (body, badge)
-}
-
-/// The virtual seat's pose from the touch's surface position: the
-/// nearest calibrated edge carries it, the touch's fraction along
-/// that edge pins `offset`, and the seat faces the table's inside
-/// (`TableSide`'s canonical orientation).
-fn seat_pose_at(calibration: &Calibration, pos: Vec2<Millimeters>) -> SeatPose {
-    let bounds = Rect::new(
-        Vec2::<Millimeters>::ZERO,
-        Vec2::from_mm(calibration.width_mm(), calibration.height_mm()),
-    );
-    let side = TableSide::nearest_edge(pos, bounds);
-    let offset = match side {
-        TableSide::Bottom | TableSide::Top => pos.x / calibration.width_mm().as_f64(),
-        TableSide::Left | TableSide::Right => pos.y / calibration.height_mm().as_f64(),
-    };
-    SeatPose::new(
-        Seat::at(side, Fraction::new(offset.clamp(0.0, 1.0))),
-        side.to_quarter_turn().to_rotation_rad(),
-    )
 }
 
 /// Next free `seat-N` name across every session's roster - the
