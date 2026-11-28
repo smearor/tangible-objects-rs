@@ -141,6 +141,7 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
             &s.dead_zones,
             (&s.unfiltered_touches).into(),
             &to_screen,
+            &to_radius,
         );
     }
     if s.edge_margin_visible {
@@ -317,20 +318,12 @@ fn draw_dead_zones(
     zones: &[DeadZone],
     touches: TouchSet<'_>,
     to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+    to_radius: &impl Fn(Vec2<Millimeters>, Millimeters) -> Pixels,
 ) {
     let mut target = CairoTarget::new(cr, size.map(|v| v.max(0) as u32));
     for zone in zones {
         let center = to_screen(&zone.center);
-        // The mm→px scale may be anisotropic - sample the radius in
-        // both axes and take the mean so the circle stays circular.
-        let rx = to_screen(&(zone.center + Vec2::new(zone.radius.as_f64(), 0.0)))
-            .distance(&center)
-            .as_f64();
-        let ry = to_screen(&(zone.center + Vec2::new(0.0, zone.radius.as_f64())))
-            .distance(&center)
-            .as_f64();
-        let radius = (rx + ry) / 2.0;
-        let circle = Circle::new(center, radius);
+        let circle = Circle::new(center, to_radius(zone.center, zone.radius).as_f64());
 
         // A disabled zone stays visible as a dimmed outline - it
         // filters nothing, so it also cannot "hit" a contact.
@@ -347,7 +340,7 @@ fn draw_dead_zones(
         ));
 
         let name = zone.name.as_str();
-        let label_y = center.y + radius + 18.0;
+        let label_y = center.y + circle.radius + 18.0;
         // `text_extents` still comes off the raw context - the text
         // op needs the centered baseline point, the shared vocabulary
         // has no measure op.

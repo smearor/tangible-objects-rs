@@ -1,9 +1,10 @@
 //! Dead-zone ring menus - one `CardShape::Annulus` card per dead
 //! zone, centered on the zone with its hole tracing the zone's
 //! suppression radius. The ring band carries the zone's info (name,
-//! radius) and two wedge actions (`Remove`, `Save`); picks inside
-//! the hole fall through the card's silhouette to the tabletop, so
-//! the zone itself stays touch-transparent.
+//! radius) and two wedge actions (`Remove`, `Save`); a Close
+//! satellite orbits the ring (Hide - the menu re-opens it). Picks
+//! inside the hole fall through the card's silhouette to the
+//! tabletop, so the zone itself stays touch-transparent.
 //!
 //! The ring is display chrome, not a movable card: it is pinned to
 //! the zone position every sync tick (`draggable: false`), so it
@@ -14,11 +15,14 @@ use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
 use floating_board::BoundsMode;
 use floating_board::CardAnchor;
+use floating_board::CardCloseAction;
 use floating_board::CardConfig;
 use floating_board::CardContent;
 use floating_board::CardId;
 use floating_board::CardPosition;
 use floating_board::CardShape;
+use floating_board::ChromeElement;
+use floating_board::ChromeSlot;
 use floating_board::FloatingBoard;
 use gtk4::DrawingArea;
 use gtk4::EventControllerMotion;
@@ -228,11 +232,14 @@ fn add_ring(
             resizable: false,
             rotate_grip: false,
             foldable: false,
-            closable: false,
+            closable: true,
+            // Hide, don't remove - the menu's toggle list re-opens a
+            // hidden ring; `Remove` would just respawn it next tick.
+            close_action: CardCloseAction::Hide,
             headerless: true,
-            // No chrome at all - `Some(vec![])` because `None` falls
-            // back to the legacy default slots.
-            chrome: Some(vec![]),
+            // The only chrome: a Close button orbiting the ring as a
+            // satellite (headerless cards have no bar to mount it in).
+            chrome: Some(vec![ChromeSlot::satellite(ChromeElement::Close)]),
             ..Default::default()
         },
     );

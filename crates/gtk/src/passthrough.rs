@@ -4,7 +4,6 @@
 //! `--touch-passthrough`).
 
 use cairo::RectangleInt;
-use floating_board::CardId as BoardCardId;
 use floating_board::FloatingBoard;
 use gtk4::cairo::Region;
 use gtk4::glib::ControlFlow;
@@ -299,9 +298,11 @@ fn log_region_change(region: &Region, footprints: &[CardFootprint], last_hash: &
 /// Cards mounting satellites on a radial orbit - `cards_region` does
 /// not cover satellite widgets (they live outside the card's own
 /// footprint), so each card's orbit disc is unioned here or its
-/// satellite chrome stays touch-dead under passthrough.
-// No card mounts satellites right now - keep the empty list so
-// `union_satellite_orbits` stays a no-op until a card does again.
+/// satellite chrome stays touch-dead under passthrough. Dead-zone
+/// ring cards carry a Close satellite; their ids are dynamic
+/// (`RING_ID_PREFIX`), so the pass matches by prefix.
+// The ring cards are the only satellite mount right now - keep the
+// static list for fixed-id cards that mount satellites later.
 const SATELLITE_CARDS: &[&str] = &[];
 
 /// Radial satellites orbit 48 px outside the card outline
@@ -316,10 +317,14 @@ const SATELLITE_RADIUS: f64 = 28.0;
 /// derived from the rendered footprint extents plus the fixed orbit
 /// offset - no satellite geometry API exists upstream yet.
 fn union_satellite_orbits(board: &FloatingBoard, region: &Region) {
-    for id in SATELLITE_CARDS {
-        let Ok(card) = board.card(&BoardCardId::new(*id)) else {
+    for card in board.cards() {
+        let id = card.id();
+        let name = id.as_str();
+        if !name.starts_with(crate::dead_zone_ring::RING_ID_PREFIX)
+            && !SATELLITE_CARDS.contains(&name)
+        {
             continue;
-        };
+        }
         if !card.is_visible() {
             continue;
         }
@@ -334,10 +339,10 @@ fn union_satellite_orbits(board: &FloatingBoard, region: &Region) {
         match Circle::new(center, card_radius + SATELLITE_ORBIT + SATELLITE_RADIUS).region() {
             Ok(orbit) => {
                 if let Err(error) = region.union(&orbit) {
-                    warn!(%error, card = id, "failed to union satellite orbit region");
+                    warn!(%error, card = %id, "failed to union satellite orbit region");
                 }
             }
-            Err(error) => warn!(%error, card = id, "failed to rasterize satellite orbit"),
+            Err(error) => warn!(%error, card = %id, "failed to rasterize satellite orbit"),
         }
     }
 }
