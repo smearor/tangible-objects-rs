@@ -177,12 +177,13 @@ impl<'a> PatternSet<'a> {
                     // max-deviation score - equivalent to total error under a
                     // scalar tolerance, decisive under per-index tolerances.
                     let score = pattern.match_score((&points).into());
-                    let candidate = pattern.build_match(
+                    let mut candidate = pattern.build_match(
                         points.as_point_set(),
                         combo.as_combination(),
                         false,
                         Default::default(),
                     );
+                    candidate.score = Some(score);
                     best.consider(candidate, score);
                 }
             }
@@ -245,6 +246,7 @@ impl<'a> PatternSet<'a> {
                                 true,
                                 claimed,
                             );
+                            candidate.score = Some(score);
                             candidate.resolve_correspondence(
                                 pattern,
                                 points.as_point_set(),

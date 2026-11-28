@@ -287,6 +287,7 @@ mod tests {
             partial: false,
             claimed_indices: Default::default(),
             spawn_stability: DEFAULT_SPAWN_STABILITY,
+            score: None,
         }
     }
 

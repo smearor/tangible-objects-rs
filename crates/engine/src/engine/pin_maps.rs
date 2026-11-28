@@ -116,6 +116,7 @@ mod tests {
             partial: false,
             claimed_indices: ClaimedIndices::default(),
             spawn_stability: FrameCount::new(15),
+            score: None,
         }
     }
 

@@ -196,6 +196,7 @@ impl TangiblePattern {
             ref_points: None,
             partial,
             claimed_indices: claimed,
+            score: None,
         }
     }
 
@@ -210,9 +211,14 @@ impl TangiblePattern {
         completion: &CompletionConfig,
     ) -> Option<PatternMatch> {
         let points = touches.positions_of(combo.as_slice());
-        (self.match_score((&points).into()).as_f64() <= completion.affinity_factor.as_f64()
-            && self.accepts((&points).into()))
-        .then(|| self.build_match(points.as_point_set(), combo, false, Default::default()))
+        let score = self.match_score((&points).into());
+        (score.as_f64() <= completion.affinity_factor.as_f64() && self.accepts((&points).into()))
+            .then(|| {
+                let mut pattern_match =
+                    self.build_match(points.as_point_set(), combo, false, Default::default());
+                pattern_match.score = Some(score);
+                pattern_match
+            })
     }
 
     /// Like [`Self::try_exact`] for a partial (`num_points - 1`)
@@ -238,7 +244,13 @@ impl TangiblePattern {
                     touches,
                     completion,
                 );
-                self.build_match(points.as_point_set(), combo, true, claimed)
+                let mut pattern_match =
+                    self.build_match(points.as_point_set(), combo, true, claimed);
+                pattern_match.score = Some(MatchScore::normalized(
+                    matched.match_error.as_millimeters(),
+                    self.partial_tolerance(),
+                ));
+                pattern_match
             })
     }
 

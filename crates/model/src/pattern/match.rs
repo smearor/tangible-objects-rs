@@ -4,6 +4,7 @@ use super::RefPoints;
 use crate::ClaimedIndices;
 use crate::CombinationBuf;
 use crate::FrameCount;
+use crate::MatchScore;
 use crate::PatternName;
 use crate::PointSet;
 use crate::SlotSet;
@@ -52,6 +53,11 @@ pub struct PatternMatch {
     /// confirmed - carried from the pattern
     /// (SPAWN_AS_PARTIAL.md); ignored for non-partial matches.
     pub spawn_stability: FrameCount,
+    /// Normalized deviation score of the winning match
+    /// (`max_i dev[i] / tolerance[i]`): `0.0` = perfect fit, `1.0` =
+    /// at the tolerance edge. `None` for matches built outside the
+    /// scored paths (synthetic constructions in tests).
+    pub score: Option<MatchScore>,
 }
 
 impl PatternMatch {
@@ -160,6 +166,7 @@ mod tests {
             partial: false,
             claimed_indices: ClaimedIndices::default(),
             spawn_stability: DEFAULT_SPAWN_STABILITY,
+            score: None,
         };
         assert!(!pattern_match.is_partial());
         assert_eq!(pattern_match.all_indices().count(), 3);

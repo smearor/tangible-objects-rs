@@ -80,11 +80,12 @@ pub fn create_metrics_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     let sparkline = sparkline_area(fps_history.clone());
     grid.attach(&sparkline, 0, 2, 2, 1);
     let contacts_value = add_row(&grid, 3, &fl!(language_loader(), "metric-contacts"));
-    let tracked_meter = meter_area(
-        state.clone(),
-        |metrics| ratio(metrics.tracked_frames.as_u64(), metrics.frames.as_u64()),
-        SceneColor::TouchStable.color(),
-    );
+    let tracked_meter = meter_area(state.clone(), |s| {
+        (
+            ratio(s.metrics.tracked_frames.as_u64(), s.metrics.frames.as_u64()),
+            SceneColor::TouchStable.color(),
+        )
+    });
     let tracked_value = add_meter_row(
         &grid,
         4,
@@ -92,11 +93,12 @@ pub fn create_metrics_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         &tracked_meter,
     );
     let active_value = add_row(&grid, 5, &fl!(language_loader(), "metric-active"));
-    let generic_meter = meter_area(
-        state.clone(),
-        |metrics| ratio(metrics.generic_frames.as_u64(), metrics.frames.as_u64()),
-        SceneColor::Field.color(),
-    );
+    let generic_meter = meter_area(state.clone(), |s| {
+        (
+            ratio(s.metrics.generic_frames.as_u64(), s.metrics.frames.as_u64()),
+            SceneColor::Field.color(),
+        )
+    });
     let generic_value = add_meter_row(
         &grid,
         6,
@@ -250,12 +252,12 @@ fn sparkline_area(history: Rc<RefCell<VecDeque<f64>>>) -> DrawingArea {
 }
 
 /// A `Meter` strip fed from `SharedState` on every redraw - `read`
-/// projects the session metrics onto the `0.0..=1.0` share the
-/// `METER_SEGMENTS` cells display.
-fn meter_area(
+/// projects the state onto the `(share, color)` the `METER_SEGMENTS`
+/// cells display; the track is the same color faded. Shared with the
+/// profiles card's per-pattern match-quality meters.
+pub(crate) fn meter_area(
     state: Arc<Mutex<SharedState>>,
-    read: impl Fn(&SessionMetrics) -> f64 + 'static,
-    color: Color<f64>,
+    read: impl Fn(&SharedState) -> (f64, Color<f64>) + 'static,
 ) -> DrawingArea {
     let area = DrawingArea::new();
     area.set_content_width(METER_WIDTH);
@@ -264,6 +266,7 @@ fn meter_area(
         let Ok(s) = state.lock() else {
             return;
         };
+        let (value, color) = read(&s);
         let mut target = CairoTarget::new(cr, Size::new(width.max(0) as u32, height.max(0) as u32));
         let _ = target.draw_meter(Meter::new(
             Rect::new(
@@ -273,7 +276,7 @@ fn meter_area(
             MeterOrientation::Horizontal,
             METER_SEGMENTS,
             Pixels::new(2.0),
-            Fraction::new(read(&s.metrics)),
+            Fraction::new(value),
             color,
             color.with_alpha(0.25),
         ));

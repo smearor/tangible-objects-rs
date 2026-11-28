@@ -16,12 +16,14 @@ use gtk4::Box as GtkBox;
 use gtk4::Button;
 use gtk4::ColorDialog;
 use gtk4::ColorDialogButton;
+use gtk4::DrawingArea;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
 use gtk4::Switch;
 use gtk4::glib::ControlFlow;
 use gtk4::glib::SignalHandlerId;
+use gtk4::pango::EllipsizeMode;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 use smearor_commons_color::Color;
@@ -32,6 +34,7 @@ use tangible_objects_runtime::ControlCommand;
 
 use crate::folded_badge::count_badge;
 use crate::language_loader;
+use crate::metrics_card::meter_area;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
 
@@ -61,6 +64,10 @@ struct ProfileRow {
     color: gtk4::ColorDialogButton,
     /// Current surface position cell.
     position: Label,
+    /// Exact-match share meter - `Meter` fed from
+    /// `SessionMetrics::patterns`, painted in the row's live accent
+    /// color.
+    match_meter: DrawingArea,
 }
 
 /// Builds the profiles-card content: a `Name | Owner | Enabled |
@@ -82,6 +89,7 @@ pub fn create_profiles_card(
         fl!(language_loader(), "col-enabled"),
         fl!(language_loader(), "col-color"),
         fl!(language_loader(), "col-position"),
+        fl!(language_loader(), "col-match"),
     ]
     .iter()
     .enumerate()
@@ -166,6 +174,32 @@ pub fn create_profiles_card(
                 });
                 let position = Label::new(None);
                 position.set_halign(Align::Start);
+                // Fixed width - the live coordinate text varies in
+                // length and would jitter the whole card otherwise.
+                position.set_width_chars(12);
+                position.set_ellipsize(EllipsizeMode::End);
+                // Match-quality meter: `1 - avg match score` of this
+                // pattern, in the row's live accent color (the same
+                // lookup the color cell mirrors).
+                let match_id = profile.pattern_id;
+                let match_meter = meter_area(state_tick.clone(), move |s| {
+                    let accent = s
+                        .pattern_styles
+                        .iter()
+                        .find(|style| style.pattern_id == match_id)
+                        .and_then(|style| style.color)
+                        .map(|color| color.0)
+                        .unwrap_or_else(|| crate::draw::figure_color(match_id));
+                    let share = s
+                        .profiles
+                        .iter()
+                        .find(|profile| profile.pattern_id == match_id)
+                        .and_then(|profile| pattern_stats(s, &profile.name).avg_score())
+                        .map(|avg| (1.0 - avg).clamp(0.0, 1.0))
+                        .unwrap_or(0.0);
+                    (share, accent)
+                });
+                match_meter.set_valign(Align::Center);
                 let row = index as i32 + 1;
                 grid.attach(&name, 0, row, 1, 1);
                 grid.attach(&points, 1, row, 1, 1);
@@ -173,6 +207,7 @@ pub fn create_profiles_card(
                 grid.attach(&enabled, 3, row, 1, 1);
                 grid.attach(&color, 4, row, 1, 1);
                 grid.attach(&position, 5, row, 1, 1);
+                grid.attach(&match_meter, 6, row, 1, 1);
                 rows.push(ProfileRow {
                     id: profile.pattern_id,
                     name,
@@ -183,6 +218,7 @@ pub fn create_profiles_card(
                     enabled_pending,
                     color,
                     position,
+                    match_meter,
                 });
             }
         }
@@ -244,6 +280,21 @@ pub fn create_profiles_card(
                 .map(|tangible| format!("{:.0},{:.0} mm", tangible.center.x, tangible.center.y))
                 .unwrap_or_else(|| "–".to_string());
             row.position.set_label(&position);
+            // The meter draws `1 - avg match score` - the tooltip
+            // carries the raw counters behind it.
+            let stats = pattern_stats(&s, &profile.name);
+            row.match_meter.set_tooltip_text(Some(&fl!(
+                language_loader(),
+                "profile-match-tip",
+                exact = stats.exact,
+                partial = stats.partial,
+                pins = stats.pins,
+                score = stats
+                    .avg_score()
+                    .map(|score| format!("{score:.2}"))
+                    .unwrap_or_else(|| "–".to_string())
+            )));
+            row.match_meter.queue_draw();
         }
         ControlFlow::Continue
     });
@@ -295,4 +346,46 @@ pub fn create_profiles_card(
     body.append(&grid);
     body.append(&save);
     (body, badge)
+}
+
+/// Summed per-pattern match counters - the exact-name entry plus the
+/// "(partial)"-suffixed entry partial matches file under
+/// (`TangiblePattern::build_match` formats `"{name} (partial)"`).
+#[derive(Default)]
+struct PatternStats {
+    /// Exact-match frames.
+    exact: u64,
+    /// Partial-match frames.
+    partial: u64,
+    /// Pins claimed by missing-pin completion.
+    pins: u32,
+    /// Sum of the winning matches' normalized scores.
+    score_total: f64,
+    /// Frames that carried a score.
+    scored: u64,
+}
+
+impl PatternStats {
+    /// The mean normalized match score (`0` = perfect fit, `1` = at
+    /// the tolerance edge) - `None` while no scored frame exists.
+    fn avg_score(&self) -> Option<f64> {
+        (self.scored > 0).then(|| self.score_total / self.scored as f64)
+    }
+}
+
+/// Sums a pattern's metric entries: the exact-name entry plus the
+/// "(partial)"-suffixed one partial matches file under.
+fn pattern_stats(s: &SharedState, name: &PatternName) -> PatternStats {
+    let partial_name = PatternName::new(format!("{} (partial)", name.as_str()));
+    let mut stats = PatternStats::default();
+    for key in [name.clone(), partial_name] {
+        if let Some(pattern) = s.metrics.patterns.get(&key) {
+            stats.exact += pattern.exact_match_frames.as_u64();
+            stats.partial += pattern.partial_match_frames.as_u64();
+            stats.pins += pattern.claimed_pins.as_u32();
+            stats.score_total += pattern.match_score_total;
+            stats.scored += pattern.scored_frames.as_u64();
+        }
+    }
+    stats
 }

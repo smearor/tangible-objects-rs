@@ -142,6 +142,10 @@ impl SessionMetrics {
                 entry.exact_match_frames += 1;
             }
             entry.claimed_pins += ContactCount::from(pattern_match.claimed_indices.len());
+            if let Some(score) = pattern_match.score {
+                entry.match_score_total += score.as_f64();
+                entry.scored_frames += 1;
+            }
         }
     }
 
@@ -187,6 +191,7 @@ mod tests {
             partial,
             claimed_indices: Default::default(),
             spawn_stability: DEFAULT_SPAWN_STABILITY,
+            score: None,
         }
     }
 
