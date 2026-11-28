@@ -29,6 +29,24 @@ pub struct DeadZone {
     pub center: Vec2<Millimeters>,
     /// Suppression radius in millimeters around `center`.
     pub radius: Millimeters,
+    /// Whether the zone actively suppresses contacts - a disabled
+    /// zone stays registered (and persists) but lets contacts pass.
+    /// `serde(default)` keeps store files written before the flag
+    /// existed enabled.
+    #[serde(default = "enabled_by_default", skip_serializing_if = "is_enabled")]
+    pub enabled: bool,
+}
+
+/// `serde(default)` for [`DeadZone::enabled`] - zones written before
+/// the flag existed mean `true`.
+fn enabled_by_default() -> bool {
+    true
+}
+
+/// `skip_serializing_if` for [`DeadZone::enabled`] - store files
+/// only record the flag when it disables the zone.
+fn is_enabled(enabled: &bool) -> bool {
+    *enabled
 }
 
 impl DeadZone {
@@ -38,6 +56,7 @@ impl DeadZone {
             name,
             center,
             radius,
+            enabled: true,
         }
     }
 
@@ -98,5 +117,6 @@ impl cynic::QueryFragment for DeadZone {
         let _ = point.select_field::<schema::__fields::Point::x, f64>();
         let _ = point.select_field::<schema::__fields::Point::y, f64>();
         let _ = builder.select_field::<schema::__fields::DeadZone::radius, schema::Millimeters>();
+        let _ = builder.select_field::<schema::__fields::DeadZone::enabled, bool>();
     }
 }

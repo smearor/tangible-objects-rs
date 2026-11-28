@@ -135,7 +135,17 @@ pub(crate) fn wire_layout(board: &FloatingBoard, layout: Option<BoardLayout>) {
     let board_save = board.clone();
     gtk4::glib::timeout_add_local(SAVE_DEBOUNCE, move || {
         if dirty.replace(false) {
-            save_layout(&board_save.layout_snapshot());
+            let mut layout = board_save.layout_snapshot();
+            // Ring cards are zone-bound chrome: their position derives
+            // from the dead zone, never from saved geometry - keep
+            // them out of `gui-cards.toml`.
+            layout.cards.retain(|placement| {
+                !placement
+                    .id
+                    .as_str()
+                    .starts_with(crate::dead_zone_ring::RING_ID_PREFIX)
+            });
+            save_layout(&layout);
         }
         ControlFlow::Continue
     });

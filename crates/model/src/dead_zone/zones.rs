@@ -19,9 +19,10 @@ use crate::RegistrationError;
 pub struct DeadZones(pub Vec<DeadZone>);
 
 impl DeadZones {
-    /// Whether `pos` falls inside any registered zone's radius.
+    /// Whether `pos` falls inside any *enabled* zone's radius -
+    /// disabled zones stay registered but suppress nothing.
     pub fn contains(&self, pos: &Vec2<Millimeters>) -> bool {
-        self.0.iter().any(|zone| zone.contains(pos))
+        self.0.iter().any(|zone| zone.enabled && zone.contains(pos))
     }
 
     /// Adds a zone; `Err(DuplicateDeadZone)` on name collision.
@@ -38,6 +39,18 @@ impl DeadZones {
         let len = self.0.len();
         self.0.retain(|zone| zone.name != *name);
         self.0.len() != len
+    }
+
+    /// Enables or disables the zone by name; `true` when it exists.
+    /// A disabled zone stays registered but suppresses nothing.
+    pub fn set_enabled(&mut self, name: &DeadZoneName, enabled: bool) -> bool {
+        match self.0.iter_mut().find(|zone| zone.name == *name) {
+            Some(zone) => {
+                zone.enabled = enabled;
+                true
+            }
+            None => false,
+        }
     }
 }
 

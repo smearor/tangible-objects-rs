@@ -135,4 +135,5 @@ side-bottom = Unten
 side-left = Links
 side-top = Oben
 side-right = Rechts
+seat-add = Hinzufügen
 seat-virtual = virtuell

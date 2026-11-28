@@ -18,6 +18,8 @@ pub(crate) struct RegisterDeadZoneInput {
     y: Millimeters,
     /// Suppression radius in millimeters; `null` = 10 mm.
     radius: Option<Millimeters>,
+    /// Whether the zone suppresses contacts; `null`/`true` = enabled.
+    enabled: Option<bool>,
 }
 
 impl From<&RegisterDeadZoneInput> for DeadZone {
@@ -27,6 +29,7 @@ impl From<&RegisterDeadZoneInput> for DeadZone {
             name: input.name.clone(),
             center: Vec2::from_mm(input.x, input.y),
             radius: input.radius.unwrap_or(DEFAULT_DEAD_ZONE_RADIUS),
+            enabled: input.enabled.unwrap_or(true),
         }
     }
 }

@@ -211,6 +211,11 @@ type DeadZone {
 	Suppression radius in millimeters around `center`.
 	"""
 	radius: Millimeters!
+	"""
+	Whether the zone actively suppresses contacts - a disabled
+	zone stays registered (and persists) but lets contacts pass.
+	"""
+	enabled: Boolean!
 }
 
 scalar DeadZoneName

@@ -4,6 +4,7 @@
 //! `--touch-passthrough`).
 
 use cairo::RectangleInt;
+use floating_board::CardId as BoardCardId;
 use floating_board::FloatingBoard;
 use gtk4::cairo::Region;
 use gtk4::glib::ControlFlow;
@@ -190,6 +191,7 @@ fn passthrough_region(
 ) -> Option<(Region, Vec2<Pixels>)> {
     let native = board.native()?;
     let region = board.cards_region();
+    union_satellite_orbits(board, &region);
     union_dead_zones(&region, board, dead_zones, calibration, rotation);
     if region.is_empty() {
         return Some((region, Vec2::ZERO));
@@ -292,6 +294,52 @@ fn log_region_change(region: &Region, footprints: &[CardFootprint], last_hash: &
         %rectangles,
         "passthrough input region"
     );
+}
+
+/// Cards mounting satellites on a radial orbit - `cards_region` does
+/// not cover satellite widgets (they live outside the card's own
+/// footprint), so each card's orbit disc is unioned here or its
+/// satellite chrome stays touch-dead under passthrough.
+// No card mounts satellites right now - keep the empty list so
+// `union_satellite_orbits` stays a no-op until a card does again.
+const SATELLITE_CARDS: &[&str] = &[];
+
+/// Radial satellites orbit 48 px outside the card outline
+/// (`RadialConfig::radius` default); `SATELLITE_RADIUS` pads half a
+/// satellite widget on top. The disc over-covers the orbit band's
+/// gaps between satellites - a thin dead ring around the card.
+const SATELLITE_ORBIT: f64 = 48.0;
+const SATELLITE_RADIUS: f64 = 28.0;
+
+/// Unions each satellite card's orbit disc into `region` (board
+/// coordinates, same canvas as `cards_region`). The orbit radius is
+/// derived from the rendered footprint extents plus the fixed orbit
+/// offset - no satellite geometry API exists upstream yet.
+fn union_satellite_orbits(board: &FloatingBoard, region: &Region) {
+    for id in SATELLITE_CARDS {
+        let Ok(card) = board.card(&BoardCardId::new(*id)) else {
+            continue;
+        };
+        if !card.is_visible() {
+            continue;
+        }
+        let Some(extents) = region_extents(&card.footprint()) else {
+            continue;
+        };
+        let center = Vec2::<Pixels>::new(
+            f64::from(extents.min.x) + f64::from(extents.size.x) / 2.0,
+            f64::from(extents.min.y) + f64::from(extents.size.y) / 2.0,
+        );
+        let card_radius = f64::from(extents.size.x.max(extents.size.y)) / 2.0;
+        match Circle::new(center, card_radius + SATELLITE_ORBIT + SATELLITE_RADIUS).region() {
+            Ok(orbit) => {
+                if let Err(error) = region.union(&orbit) {
+                    warn!(%error, card = id, "failed to union satellite orbit region");
+                }
+            }
+            Err(error) => warn!(%error, card = id, "failed to rasterize satellite orbit"),
+        }
+    }
 }
 
 /// Unions every dead zone's screen circle into `region` (board

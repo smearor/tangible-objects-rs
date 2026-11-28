@@ -1,12 +1,14 @@
 //! The dead-zones card - registered dead-zone points (name, position,
-//! radius, active hit, remove button) plus an `Add` button that
-//! registers a zone at the single active touch point.
+//! radius, active hit, enabled switch, remove button) plus an `Add`
+//! button that registers a zone at the single active touch point.
 
+use std::cell::Cell;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
+use std::time::Instant;
 
 use gtk4::Align;
 use gtk4::Box as GtkBox;
@@ -14,7 +16,9 @@ use gtk4::Button;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
+use gtk4::Switch;
 use gtk4::glib::ControlFlow;
+use gtk4::glib::SignalHandlerId;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 use smearor_commons_geometry::Millimeters;
@@ -28,6 +32,7 @@ use tokio::sync::oneshot;
 use crate::language_loader;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
+use crate::shared_state::single_touch;
 
 /// Suppression radius a GUI-created dead zone takes (mm).
 const DEAD_ZONE_RADIUS_MM: f64 = 20.0;
@@ -47,6 +52,12 @@ struct DeadZoneRow {
     slot: Label,
     /// Tracking id of the contact inside the zone.
     id: Label,
+    /// Suppression toggle - sends `SetDeadZoneEnabled` on user flips.
+    enabled: Switch,
+    /// `state-set` handler - blocked during sync writes.
+    enabled_signal: SignalHandlerId,
+    /// User flip awaiting engine confirmation (500 ms window).
+    enabled_pending: Rc<Cell<Option<(bool, Instant)>>>,
 }
 
 /// Builds the dead-zones card content: one row per registered zone
@@ -67,6 +78,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         fl!(language_loader(), "dead-zone-hit"),
         fl!(language_loader(), "touch-slot"),
         fl!(language_loader(), "touch-id"),
+        fl!(language_loader(), "col-enabled"),
         fl!(language_loader(), "dead-zone-remove"),
     ];
     for (col, label) in headers.iter().enumerate() {
@@ -118,12 +130,12 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     let grid_tick = grid.clone();
     let add_btn_tick = add_btn.clone();
     let empty_label = fl!(language_loader(), "dead-zones-empty");
-    let empty_shown = Rc::new(std::cell::Cell::new(false));
+    let empty_shown = Rc::new(Cell::new(false));
     // Overlay auto-show: opening the card switches the dead-zone
     // overlay on; closing restores the previous state. `auto_vis`:
     // 0 = untouched, 1 = enable sent (pending sync), 2 = confirmed ours.
-    let was_open = std::cell::Cell::new(false);
-    let auto_vis = std::cell::Cell::new(0u8);
+    let was_open = Cell::new(false);
+    let auto_vis = Cell::new(0u8);
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
@@ -172,7 +184,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                 let label = Label::new(Some(&empty_label));
                 label.set_halign(Align::Start);
                 label.set_opacity(0.5);
-                grid_tick.attach(&label, 0, 1, 7, 1);
+                grid_tick.attach(&label, 0, 1, 8, 1);
                 empty_shown.set(true);
             } else {
                 for (row_index, name) in names.iter().enumerate() {
@@ -188,6 +200,25 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                     slot.set_halign(Align::Start);
                     let id = Label::new(Some(""));
                     id.set_halign(Align::Start);
+                    let enabled = Switch::new();
+                    enabled.set_halign(Align::Start);
+                    let zone_name = (*name).clone();
+                    let state_enabled = state_tick.clone();
+                    let enabled_pending = Rc::new(Cell::new(None));
+                    let enabled_signal = {
+                        let enabled_pending = enabled_pending.clone();
+                        enabled.connect_state_set(move |_, active| {
+                            enabled_pending.set(Some((active, Instant::now())));
+                            send_command(
+                                &state_enabled,
+                                ControlCommand::SetDeadZoneEnabled {
+                                    name: zone_name.clone(),
+                                    enabled: active,
+                                },
+                            );
+                            gtk4::glib::Propagation::Proceed
+                        })
+                    };
                     let remove = Button::from_icon_name("user-trash-symbolic");
                     let zone_name = (*name).clone();
                     let state_remove = state_tick.clone();
@@ -209,7 +240,8 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                     grid_tick.attach(&hit, 3, grid_row, 1, 1);
                     grid_tick.attach(&slot, 4, grid_row, 1, 1);
                     grid_tick.attach(&id, 5, grid_row, 1, 1);
-                    grid_tick.attach(&remove, 6, grid_row, 1, 1);
+                    grid_tick.attach(&enabled, 6, grid_row, 1, 1);
+                    grid_tick.attach(&remove, 7, grid_row, 1, 1);
                     rows.push(DeadZoneRow {
                         name: (*name).clone(),
                         position,
@@ -217,6 +249,9 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                         hit,
                         slot,
                         id,
+                        enabled,
+                        enabled_signal,
+                        enabled_pending,
                     });
                 }
             }
@@ -226,11 +261,16 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                 .set_label(&format!("{:.0},{:.0} mm", zone.center.x, zone.center.y));
             row.radius
                 .set_label(&format!("{:.0} mm", zone.radius.as_f64()));
-            let hits: Vec<_> = s
-                .unfiltered_touches
-                .iter()
-                .filter(|t| zone.contains(&t.pos))
-                .collect();
+            // Disabled zones filter nothing - a contact inside one
+            // is a normal touch, not a suppressed-zone hit.
+            let hits: Vec<_> = if zone.enabled {
+                s.unfiltered_touches
+                    .iter()
+                    .filter(|t| zone.contains(&t.pos))
+                    .collect()
+            } else {
+                Vec::new()
+            };
             row.hit.set_label(if hits.is_empty() { "" } else { "●" });
             row.slot.set_label(
                 &hits
@@ -246,6 +286,24 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                     .collect::<Vec<_>>()
                     .join(","),
             );
+            // Switch sync: skip writes while a user flip waits for
+            // engine confirmation (~500 ms); a sync write inside the
+            // toggle window would eat the `state-set` before the
+            // command ever sends. Block the handler around real
+            // syncs so they don't fire a command back.
+            let confirmed = match row.enabled_pending.get() {
+                Some((requested, _)) if requested == zone.enabled => true,
+                Some((_, at)) if at.elapsed() < Duration::from_millis(500) => false,
+                _ => true,
+            };
+            if confirmed {
+                row.enabled_pending.set(None);
+                if row.enabled.is_active() != zone.enabled {
+                    row.enabled.block_signal(&row.enabled_signal);
+                    row.enabled.set_active(zone.enabled);
+                    row.enabled.unblock_signal(&row.enabled_signal);
+                }
+            }
         }
         ControlFlow::Continue
     });
@@ -257,15 +315,6 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     actions.append(&save_btn);
     body.append(&actions);
     body
-}
-
-/// The single live contact when exactly one is active (the `Add`
-/// button's precondition).
-fn single_touch(s: &SharedState) -> Option<&tangible_objects_model::TouchPoint> {
-    match s.touches.len() {
-        1 => s.touches.first(),
-        _ => None,
-    }
 }
 
 /// Next free `zone-N` name for a GUI-created dead zone.

@@ -373,6 +373,14 @@ pub(crate) fn apply_registration(
                 warn!(%name, "dead zone not found");
             }
         }
+        ControlCommand::SetDeadZoneEnabled { name, enabled } => {
+            if engine.set_dead_zone_enabled(&name, enabled) {
+                runtime.set_dead_zones(engine.dead_zones().to_vec());
+                info!(%name, %enabled, "dead zone enabled toggled");
+            } else {
+                warn!(%name, "dead zone not found");
+            }
+        }
         ControlCommand::PersistDeadZones => {
             let written = save_dead_zones(engine);
             info!(written, "dead zones persisted");

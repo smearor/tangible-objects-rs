@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use floating_board::CardId;
 use floating_board::FloatingBoard;
+use gtk4::Align;
 use gtk4::Box as GtkBox;
 use gtk4::Button;
 use gtk4::Image;
@@ -116,8 +117,13 @@ pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
 
     // The folded content: a round burger-menu FAB. Display-only, so
     // no child gesture competes with the card's unfold tap and drag.
+    // The explicit size request pins the folded card's measure - the
+    // holder's natural size must not shrink to the icon's 16px.
     let fab = GtkBox::new(Orientation::Vertical, 0);
     fab.add_css_class("round-button");
+    fab.set_size_request(46, 46);
+    fab.set_halign(Align::Center);
+    fab.set_valign(Align::Center);
     fab.set_tooltip_text(Some(&fl!(language_loader(), "card-menu-title")));
     let icon = Image::from_icon_name("open-menu-symbolic");
     icon.set_hexpand(true);

@@ -215,6 +215,15 @@ pub enum ControlCommand {
         /// its Save button commits them via [`Self::PersistDeadZones`].
         unpersist: bool,
     },
+    /// Enables or pauses a dead zone's suppression - the zone stays
+    /// registered (and persists on `PersistDeadZones`); a disabled
+    /// zone stops filtering until re-enabled.
+    SetDeadZoneEnabled {
+        /// Zone to toggle.
+        name: DeadZoneName,
+        /// Whether the zone suppresses contacts.
+        enabled: bool,
+    },
     /// Reconcile `dead_zones.d` with the live dead-zone set: writes a
     /// store file per registered zone and removes store entries whose
     /// zone is no longer registered - the dead-zones card's Save

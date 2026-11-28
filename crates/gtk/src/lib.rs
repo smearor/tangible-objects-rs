@@ -12,6 +12,7 @@ mod background_alpha;
 mod calibration_card;
 mod calibration_source;
 mod card_layout;
+mod dead_zone_ring;
 mod dead_zones_card;
 mod device_card;
 mod draw;
@@ -48,6 +49,7 @@ use floating_board::BoundsMode;
 use floating_board::CardAnchor;
 use floating_board::CardCloseAction;
 use floating_board::CardConfig;
+use floating_board::CardFoldAnimation;
 use floating_board::CardId;
 use floating_board::ChromeElement;
 use floating_board::ChromeSlot;
@@ -299,6 +301,13 @@ pub fn run_gui(
                 Some(profiles_badge),
             ),
             (
+                "seats",
+                seats_body,
+                fl!(language_loader(), "card-seats-title"),
+                CardAnchor::CenterRight,
+                Some(seats_badge),
+            ),
+            (
                 "field-sets",
                 field_sets_body,
                 fl!(language_loader(), "card-field-sets-title"),
@@ -338,35 +347,6 @@ pub fn run_gui(
             );
         }
 
-        // The seats card lives outside the uniform loop: its folded
-        // badge doubles as a draggable FAB (`WholeCardFolded` - the
-        // whole folded surface drags, the unfolded card keeps its
-        // header drag; `unfold_on_click` taps it open again). Its
-        // content is display-only, nothing inside competes for
-        // gestures.
-        let _ = board.add_card_with_id(
-            "seats",
-            &seats_body,
-            CardConfig {
-                title: Some(fl!(language_loader(), "card-seats-title")),
-                position: CardAnchor::CenterRight,
-                anchor_margin: Pixels::new(100.0),
-                bounds_mode: BoundsMode::Contained,
-                content_padding: CARD_CONTENT_PADDING,
-                foldable: true,
-                resizable: true,
-                rotate_grip: true,
-                closable: true,
-                close_action: CardCloseAction::Hide,
-                folded_content: Some(seats_badge.clone().upcast()),
-                unfold_on_click: true,
-                drag_handle: DragHandle::WholeCardFolded,
-                chrome_style: ChromeStyle::Adwaita,
-                chrome: Some(card_chrome(true)),
-                ..Default::default()
-            },
-        );
-
         // Main-menu card: always-open root listing every other card -
         // the only card that cannot be closed (`closable: false`).
         // Folded, it collapses to a round burger-menu FAB.
@@ -384,6 +364,12 @@ pub fn run_gui(
                 folded_content: Some(menu_fab.clone().upcast()),
                 unfold_on_click: true,
                 drag_handle: DragHandle::WholeCardFolded,
+                // The menu's signature: the card twirls into its burger
+                // FAB (a full turn landing on the same angle); the way
+                // back is a quiet shrink-grow, no theatrics.
+                fold_animation: CardFoldAnimation::Spin,
+                unfold_animation: Some(CardFoldAnimation::Shrink),
+                animation_speed_ms: 800,
                 resizable: true,
                 rotate_grip: true,
                 chrome_style: ChromeStyle::Adwaita,
@@ -419,12 +405,36 @@ pub fn run_gui(
             training_placement,
         );
         spell_training_card::wire_spell_training_card(&board, &state_app, spell_training_placement);
+        // Dead-zone ring menus: one `Annulus` card pinned around every
+        // registered zone - zone-bound chrome, synced by the module's
+        // own tick.
+        dead_zone_ring::spawn_dead_zone_rings(&board, &state_app);
 
         // Initially only the menu is open (GUI.md): every other card
         // starts hidden and is opened via the menu's toggle list.
         for card in board.cards() {
             if card.id() != CardId::new(menu_card::MENU_CARD_ID) {
                 let _ = board.set_card_visible(&card.id(), false);
+            }
+        }
+
+        // Workaround for floating-board <= `beae534`: a card's
+        // silhouette stage does not expand vertically. Folded, the
+        // hidden content collapses the stage's measure to zero, so
+        // the stage sits 0 px high at the top of the pinned card and
+        // the centered folded pane overflows the card's top edge -
+        // the upper half of the FAB clips away. Expanding the stage
+        // fills the card box and centers the pane correctly. Drop
+        // this pass once the dep carries the upstream fix
+        // (`stage.set_vexpand(true)` in `imp/card.rs`).
+        for card in board.cards() {
+            let mut child = card.first_child();
+            while let Some(widget) = child {
+                if widget.type_().name() == "FloatingBoardSilhouetteStage" {
+                    widget.set_vexpand(true);
+                    break;
+                }
+                child = widget.next_sibling();
             }
         }
 

@@ -767,6 +767,13 @@ impl Engine {
         self.dead_zones.unregister(name)
     }
 
+    /// Enables or pauses a dead zone's suppression by name - the zone
+    /// stays registered (and persists) but filters nothing while
+    /// disabled. Returns `true` when the zone exists.
+    pub fn set_dead_zone_enabled(&mut self, name: &DeadZoneName, enabled: bool) -> bool {
+        self.dead_zones.set_enabled(name, enabled)
+    }
+
     /// All active dead zones (startup set plus dynamically registered).
     pub fn dead_zones(&self) -> &[DeadZone] {
         &self.dead_zones

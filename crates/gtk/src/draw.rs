@@ -322,7 +322,10 @@ fn draw_dead_zones(
             .as_f64();
         let radius = (rx + ry) / 2.0;
 
-        let hit = touches.iter().any(|touch| zone.contains(&touch.pos));
+        // A disabled zone stays visible as a dimmed outline - it
+        // filters nothing, so it also cannot "hit" a contact.
+        let dim = if zone.enabled { 1.0 } else { 0.35 };
+        let hit = zone.enabled && touches.iter().any(|touch| zone.contains(&touch.pos));
         if hit {
             SceneColor::DeadZone.color().apply_alpha(cr, 0.45);
             // `arc` joins the path's current point with a line - the
@@ -332,14 +335,14 @@ fn draw_dead_zones(
             cr.arc(center.x, center.y, radius, 0.0, 2.0 * std::f64::consts::PI);
             let _ = cr.fill();
         }
-        SceneColor::DeadZone.color().apply_alpha(cr, 0.9);
+        SceneColor::DeadZone.color().apply_alpha(cr, 0.9 * dim);
         cr.set_line_width(2.5);
         cr.new_sub_path();
         cr.arc(center.x, center.y, radius, 0.0, 2.0 * std::f64::consts::PI);
         let _ = cr.stroke();
 
         cr.set_font_size(16.0);
-        SceneColor::DeadZoneLabel.color().apply_alpha(cr, 0.9);
+        SceneColor::DeadZoneLabel.color().apply_alpha(cr, 0.9 * dim);
         let name = zone.name.as_str();
         let label_y = center.y + radius + 18.0;
         match cr.text_extents(name) {
