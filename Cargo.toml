@@ -24,6 +24,7 @@ tangible-objects-client = { path = "crates/client" }
 tangible-objects-cli = { path = "crates/cli" }
 # smearor-commons (shared primitives)
 smearor-commons-color = { git = "https://github.com/smearor/smearor-commons.git" }
+smearor-commons-drawing = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-geometry = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-layout = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-timing = { git = "https://github.com/smearor/smearor-commons.git" }

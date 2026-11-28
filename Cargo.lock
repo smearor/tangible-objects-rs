@@ -9,6 +9,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fe438c63458706e03479442743baae6c88256498e6431708f6dfc520a26515d3"
 
 [[package]]
+name = "ab_glyph"
+version = "0.2.32"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01c0457472c38ea5bd1c3b5ada5e368271cb550be7a4ca4a0b4634e9913f6cc2"
+dependencies = [
+ "ab_glyph_rasterizer",
+ "owned_ttf_parser",
+]
+
+[[package]]
+name = "ab_glyph_rasterizer"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
+
+[[package]]
+name = "ahash"
+version = "0.8.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3019c0b8d883a8a17df3129e417ef463c087807d245e8881a31d583dee1c0519"
+dependencies = [
+ "cfg-if",
+ "getrandom 0.3.4",
+ "getrandom 0.4.3",
+ "once_cell",
+ "serde",
+ "version_check",
+ "zerocopy",
+]
+
+[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -955,7 +986,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1364,7 +1395,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2440,6 +2471,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "owned_ttf_parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
+dependencies = [
+ "ttf-parser",
+]
+
+[[package]]
 name = "pango"
 version = "0.22.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2796,7 +2836,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3123,7 +3163,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.4.15",
- "windows-sys 0.59.0",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3136,7 +3176,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3444,7 +3484,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "smearor-commons-animation"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#6b09009cf349c3b488b6750bed4fd14cf8fabe19"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
 dependencies = [
  "gtk4",
  "serde",
@@ -3452,9 +3492,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "smearor-commons-buffer"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
+dependencies = [
+ "serde",
+ "smearor-commons-color",
+ "smearor-commons-geometry",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "smearor-commons-color"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#6b09009cf349c3b488b6750bed4fd14cf8fabe19"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
 dependencies = [
  "cairo-rs",
  "gtk4",
@@ -3463,10 +3514,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "smearor-commons-drawing"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
+dependencies = [
+ "ab_glyph",
+ "ahash",
+ "cairo-rs",
+ "serde",
+ "smearor-commons-buffer",
+ "smearor-commons-color",
+ "smearor-commons-font",
+ "smearor-commons-geometry",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "smearor-commons-font"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
+dependencies = [
+ "ab_glyph",
+ "serde",
+ "smearor-commons-geometry",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "smearor-commons-geometry"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#6b09009cf349c3b488b6750bed4fd14cf8fabe19"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
 dependencies = [
+ "ab_glyph",
  "async-graphql",
  "cairo-rs",
  "gtk4",
@@ -3479,7 +3559,7 @@ dependencies = [
 [[package]]
 name = "smearor-commons-layer"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#6b09009cf349c3b488b6750bed4fd14cf8fabe19"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
 dependencies = [
  "gtk4-layer-shell 0.9.0",
  "serde",
@@ -3490,7 +3570,7 @@ dependencies = [
 [[package]]
 name = "smearor-commons-layout"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#6b09009cf349c3b488b6750bed4fd14cf8fabe19"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
 dependencies = [
  "async-graphql",
  "schemars",
@@ -3499,6 +3579,14 @@ dependencies = [
  "smearor-commons-geometry",
  "thiserror 2.0.21",
  "zvariant",
+]
+
+[[package]]
+name = "smearor-commons-timing"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-commons.git#68a7f1229f4c8c2a38c66321a4ac9fbc49fa9624"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
@@ -3869,6 +3957,7 @@ dependencies = [
  "serde_json",
  "smearor-commons-geometry",
  "smearor-commons-layout",
+ "smearor-commons-timing",
  "tangible-objects-analysis",
  "tangible-objects-engine",
  "tangible-objects-model",
@@ -3893,8 +3982,10 @@ dependencies = [
  "rust-embed",
  "serde",
  "smearor-commons-color",
+ "smearor-commons-drawing",
  "smearor-commons-geometry",
  "smearor-commons-layout",
+ "smearor-commons-timing",
  "tangible-objects-engine",
  "tangible-objects-model",
  "tangible-objects-runtime",
@@ -3992,10 +4083,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4379,6 +4470,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
 
 [[package]]
+name = "ttf-parser"
+version = "0.25.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
+
+[[package]]
 name = "tungstenite"
 version = "0.26.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4758,7 +4855,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4778,15 +4875,6 @@ name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
-dependencies = [
- "windows-targets",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
 dependencies = [
  "windows-targets",
 ]

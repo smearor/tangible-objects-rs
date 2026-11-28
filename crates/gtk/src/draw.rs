@@ -8,6 +8,12 @@ use std::time::Instant;
 use i18n_embed_fl::fl;
 use smearor_commons_color::Alpha;
 use smearor_commons_color::Color;
+use smearor_commons_drawing::CairoTarget;
+use smearor_commons_drawing::DrawPrimitiveOps;
+use smearor_commons_drawing::DrawTextOps;
+use smearor_commons_drawing::FillCircle;
+use smearor_commons_drawing::StrokeCircle;
+use smearor_commons_geometry::Circle;
 use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
@@ -131,6 +137,7 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
         // so a suppressed contact inside a zone only shows up here.
         draw_dead_zones(
             cr,
+            size,
             &s.dead_zones,
             (&s.unfiltered_touches).into(),
             &to_screen,
@@ -306,10 +313,12 @@ fn draw_spell_diagnostics(
 /// suppressed by the zone. Drawn beneath the figure/touch layer.
 fn draw_dead_zones(
     cr: &cairo::Context,
+    size: Size<i32>,
     zones: &[DeadZone],
     touches: TouchSet<'_>,
     to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
 ) {
+    let mut target = CairoTarget::new(cr, size.map(|v| v.max(0) as u32));
     for zone in zones {
         let center = to_screen(&zone.center);
         // The mm→px scale may be anisotropic - sample the radius in
@@ -321,35 +330,38 @@ fn draw_dead_zones(
             .distance(&center)
             .as_f64();
         let radius = (rx + ry) / 2.0;
+        let circle = Circle::new(center, radius);
 
         // A disabled zone stays visible as a dimmed outline - it
         // filters nothing, so it also cannot "hit" a contact.
         let dim = if zone.enabled { 1.0 } else { 0.35 };
         let hit = zone.enabled && touches.iter().any(|touch| zone.contains(&touch.pos));
         if hit {
-            SceneColor::DeadZone.color().apply_alpha(cr, 0.45);
-            // `arc` joins the path's current point with a line - the
-            // label text leaves one behind, so each zone needs a fresh
-            // subpath or the zones get connected by a stray line.
-            cr.new_sub_path();
-            cr.arc(center.x, center.y, radius, 0.0, 2.0 * std::f64::consts::PI);
-            let _ = cr.fill();
+            let _ = target.fill_circle(FillCircle::new(circle, SceneColor::DeadZone.color(), 0.45));
         }
-        SceneColor::DeadZone.color().apply_alpha(cr, 0.9 * dim);
-        cr.set_line_width(2.5);
-        cr.new_sub_path();
-        cr.arc(center.x, center.y, radius, 0.0, 2.0 * std::f64::consts::PI);
-        let _ = cr.stroke();
+        let _ = target.stroke_circle(StrokeCircle::new(
+            circle,
+            SceneColor::DeadZone.color(),
+            Pixels::new(2.5_f32),
+            0.9 * dim,
+        ));
 
-        cr.set_font_size(16.0);
-        SceneColor::DeadZoneLabel.color().apply_alpha(cr, 0.9 * dim);
         let name = zone.name.as_str();
         let label_y = center.y + radius + 18.0;
-        match cr.text_extents(name) {
-            Ok(ext) => cr.move_to(center.x - ext.width() / 2.0, label_y),
-            Err(_) => cr.move_to(center.x, label_y),
-        }
-        let _ = cr.show_text(name);
+        // `text_extents` still comes off the raw context - the text
+        // op needs the centered baseline point, the shared vocabulary
+        // has no measure op.
+        let label_x = match cr.text_extents(name) {
+            Ok(ext) => center.x - ext.width() / 2.0,
+            Err(_) => center.x,
+        };
+        let _ = target.draw_text(
+            None,
+            Vec2::<Pixels, f32>::new(label_x as f32, label_y as f32),
+            name,
+            Pixels::new(16.0_f32),
+            SceneColor::DeadZoneLabel.color().with_alpha(0.9 * dim),
+        );
     }
 }
 
