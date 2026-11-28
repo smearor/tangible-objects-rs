@@ -109,7 +109,7 @@ pub fn create_seats_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
             let (Some(touch), Some(calibration)) = (s.single_touch(), s.calibration) else {
                 return;
             };
-            (next_seat_name(&s), calibration.seat_pose_at(touch.pos))
+            (s.next_seat_name(), calibration.seat_pose_at(touch.pos))
         };
         let (reply, _ignored) = oneshot::channel();
         send_command(
@@ -254,18 +254,4 @@ pub fn create_seats_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
     body.append(&grid);
     body.append(&add_button);
     (body, badge)
-}
-
-/// Next free `seat-N` name across every session's roster - the
-/// session name is fixed (`gui`), the seat names count up.
-fn next_seat_name(s: &SharedState) -> String {
-    (1..)
-        .map(|index| format!("seat-{index}"))
-        .find(|name| {
-            !s.seat_sessions
-                .iter()
-                .flat_map(|session| session.seats.iter())
-                .any(|seat| seat.name.as_str() == name)
-        })
-        .unwrap_or_else(|| "seat-gui".to_string())
 }

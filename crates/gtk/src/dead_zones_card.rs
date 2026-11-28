@@ -106,7 +106,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                 return;
             };
             DeadZone::new(
-                DeadZoneName::new(next_zone_name(&s)),
+                DeadZoneName::new(s.next_zone_name()),
                 touch.pos,
                 Millimeters::new(DEAD_ZONE_RADIUS_MM),
             )
@@ -314,12 +314,4 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     actions.append(&save_btn);
     body.append(&actions);
     body
-}
-
-/// Next free `zone-N` name for a GUI-created dead zone.
-fn next_zone_name(s: &SharedState) -> String {
-    (1..)
-        .map(|index| format!("zone-{index}"))
-        .find(|name| !s.dead_zones.iter().any(|zone| zone.name.as_str() == name))
-        .unwrap_or_else(|| "zone-gui".to_string())
 }

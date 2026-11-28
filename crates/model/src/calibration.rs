@@ -101,11 +101,11 @@ impl Calibration {
         );
         let side = TableSide::nearest_edge(pos, bounds);
         let offset = match side {
-            TableSide::Bottom | TableSide::Top => pos.x / self.width_mm().as_f64(),
-            TableSide::Left | TableSide::Right => pos.y / self.height_mm().as_f64(),
+            TableSide::Bottom | TableSide::Top => Fraction::new(pos.x / self.width_mm().as_f64()),
+            TableSide::Left | TableSide::Right => Fraction::new(pos.y / self.height_mm().as_f64()),
         };
         SeatPose::new(
-            Seat::at(side, Fraction::new(offset.clamp(0.0, 1.0))),
+            Seat::at(side, offset.clamped()),
             side.to_quarter_turn().to_rotation_rad(),
         )
     }

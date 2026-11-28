@@ -323,6 +323,34 @@ impl SharedState {
         }
     }
 
+    /// Next free `seat-N` name across every session's roster - the
+    /// session name is fixed (`gui`), the seat names count up.
+    pub(crate) fn next_seat_name(&self) -> String {
+        (1..)
+            .map(|index| format!("seat-{index}"))
+            .find(|name| {
+                !self
+                    .seat_sessions
+                    .iter()
+                    .flat_map(|session| session.seats.iter())
+                    .any(|seat| seat.name.as_str() == name)
+            })
+            .unwrap_or_else(|| "seat-gui".to_string())
+    }
+
+    /// Next free `zone-N` name for a GUI-created dead zone.
+    pub(crate) fn next_zone_name(&self) -> String {
+        (1..)
+            .map(|index| format!("zone-{index}"))
+            .find(|name| {
+                !self
+                    .dead_zones
+                    .iter()
+                    .any(|zone| zone.name.as_str() == name)
+            })
+            .unwrap_or_else(|| "zone-gui".to_string())
+    }
+
     /// Drops contacts that land inside a visible card's footprint -
     /// card taps are GUI interactions, not surface figure points:
     /// they must not disturb the training stability window or draw a
