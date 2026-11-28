@@ -39,7 +39,6 @@ use crate::folded_badge::count_badge;
 use crate::language_loader;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
-use crate::shared_state::single_touch;
 
 /// The session the GUI claims for seats added from this card - the
 /// command queue applies `ClaimSeatSession` before each `AddSeat`, so
@@ -114,7 +113,7 @@ pub fn create_seats_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
             let Ok(s) = state_add.lock() else {
                 return;
             };
-            let (Some(touch), Some(calibration)) = (single_touch(&s), s.calibration) else {
+            let (Some(touch), Some(calibration)) = (s.single_touch(), s.calibration) else {
                 return;
             };
             (next_seat_name(&s), seat_pose_at(&calibration, touch.pos))
@@ -153,7 +152,7 @@ pub fn create_seats_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
-        add_tick.set_sensitive(single_touch(&s).is_some() && s.calibration.is_some());
+        add_tick.set_sensitive(s.single_touch().is_some() && s.calibration.is_some());
         // Session order is stable; each session's roster keeps its
         // declaration order - the flattened list is the card's row set.
         let seats = s

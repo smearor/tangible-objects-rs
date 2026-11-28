@@ -230,16 +230,6 @@ pub(crate) fn send_command(state: &Arc<Mutex<SharedState>>, command: ControlComm
     }
 }
 
-/// The single live contact when exactly one is active - the
-/// precondition of the touch-positioned `Add` buttons (dead zones,
-/// seats).
-pub(crate) fn single_touch(s: &SharedState) -> Option<&TouchPoint> {
-    match s.touches.len() {
-        1 => s.touches.first(),
-        _ => None,
-    }
-}
-
 /// Like [`send_command`], but builds the command's payload under
 /// the same try-lock - for commands that merge live state (e.g.
 /// `SetCompletion` carrying the untouched fields). A blocking
@@ -321,6 +311,16 @@ impl SharedState {
             forwarded: ContactCount::default(),
             command_handle: None,
         }))
+    }
+
+    /// The single live contact when exactly one is active - the
+    /// precondition of the touch-positioned `Add` buttons (dead
+    /// zones, seats).
+    pub(crate) fn single_touch(&self) -> Option<&TouchPoint> {
+        match self.touches.len() {
+            1 => self.touches.first(),
+            _ => None,
+        }
     }
 
     /// Drops contacts that land inside a visible card's footprint -
