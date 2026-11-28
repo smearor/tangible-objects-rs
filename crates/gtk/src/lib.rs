@@ -207,6 +207,10 @@ pub fn run_gui(
         // card layer above the overlay; gestures landing outside a
         // card fall through to the canvas.
         let board = FloatingBoard::new(&overlay);
+        // Shared open/hidden sets for the dead-zone ring cards - the
+        // roster card's row toggles write them, the ring tick reads
+        // them to gate card visibility.
+        let ring_visibility = dead_zone_ring::RingVisibility::default();
         let info_body = info_card::create_info_card(&state_app);
         // The profiles card's Save button needs the `--profiles`
         // source dir - built before the uniform card loop. The data
@@ -217,7 +221,7 @@ pub fn run_gui(
         );
         let (field_sets_body, field_sets_badge) =
             field_sets_card::create_field_sets_card(&state_app);
-        let (seats_body, seats_badge) = seats_card::create_seats_card(&state_app);
+        let (seats_body, seats_badge) = seats_card::create_seats_card(&state_app, &board);
         let _ = board.add_card_with_id(
             "info",
             &info_body,
@@ -316,7 +320,7 @@ pub fn run_gui(
             ),
             (
                 "dead-zones",
-                dead_zones_card::create_dead_zones_card(&state_app),
+                dead_zones_card::create_dead_zones_card(&state_app, &ring_visibility),
                 fl!(language_loader(), "card-dead-zones-title"),
                 CardAnchor::BottomLeft,
                 None,
@@ -407,8 +411,9 @@ pub fn run_gui(
         spell_training_card::wire_spell_training_card(&board, &state_app, spell_training_placement);
         // Dead-zone ring menus: one `Annulus` card pinned around every
         // registered zone - zone-bound chrome, synced by the module's
-        // own tick.
-        dead_zone_ring::spawn_dead_zone_rings(&board, &state_app);
+        // own tick. Cards start hidden; the visualization card's
+        // dead-zones switch or a roster row toggle opens them.
+        dead_zone_ring::spawn_dead_zone_rings(&board, &state_app, ring_visibility);
 
         // Initially only the menu is open (GUI.md): every other card
         // starts hidden and is opened via the menu's toggle list.

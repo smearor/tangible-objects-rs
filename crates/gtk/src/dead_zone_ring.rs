@@ -2,13 +2,21 @@
 //! zone, centered on the zone with its hole tracing the zone's
 //! suppression radius. The ring band carries the zone's info (name,
 //! radius) and two wedge actions (`Remove`, `Save`); a Close
-//! satellite orbits the ring (Hide - the menu re-opens it). Picks
-//! inside the hole fall through the card's silhouette to the
+//! satellite orbits the ring (Hide - the row toggle re-opens it).
+//! Picks inside the hole fall through the card's silhouette to the
 //! tabletop, so the zone itself stays touch-transparent.
 //!
 //! The ring is display chrome, not a movable card: it is pinned to
 //! the zone position every sync tick (`draggable: false`), so it
 //! tracks calibration and canvas changes the way `draw.rs` does.
+//!
+//! Visibility is gated three ways: the visualization card's
+//! `dead-zones` master switch (the synced `dead_zones_visible`
+//! flag), a per-zone `wanted` set (row toggle on), and a `hidden`
+//! set (row toggle off or the ring's Close satellite). The
+//! `wanted`/`hidden` sets survive master cycles - the switch turns
+//! all rings off and later restores exactly the previously open
+//! set.
 
 use crate::language_loader;
 use crate::shared_state::SharedState;
@@ -68,6 +76,23 @@ enum RingItem {
     Save,
 }
 
+/// The open/hidden sets steering one ring family (`dead-zone-ring-*`,
+/// `seat-positioning-*`). Shared between the ring tick, which
+/// reconciles card visibility, and the roster card's per-row
+/// positioning toggles. `wanted` opens a ring even while the
+/// family master switch is off; `hidden` suppresses one even while
+/// it is on - both survive master cycles, so toggling the switch
+/// restores exactly the previously open set.
+#[derive(Clone, Default)]
+pub(crate) struct RingVisibility {
+    /// Keys the user explicitly opened - the roster toggle's on
+    /// side, or a ring shown externally (menu card).
+    pub(crate) wanted: Rc<RefCell<HashSet<String>>>,
+    /// Keys the user explicitly closed - the roster toggle's off
+    /// side, or a ring hidden through its own Close chrome.
+    pub(crate) hidden: Rc<RefCell<HashSet<String>>>,
+}
+
 /// The ring state one card was built for - a change in either
 /// value means the content face no longer matches the zone and the
 /// card is rebuilt.
@@ -79,29 +104,44 @@ struct RingGeometry {
     /// Whether the zone suppressed contacts when the ring was built
     /// - a toggle rebuilds the ring so the band dims.
     enabled: bool,
+    /// Board visibility observed last tick - the edge detector for
+    /// external show/hide (Close satellite, menu toggle).
+    was_visible: bool,
 }
 
 /// Wires the dead-zone ring menu: every 100 ms the ring cards are
 /// reconciled with [`SharedState::dead_zones`] - missing zones get a
 /// ring, gone zones lose theirs, moved zones (calibration/canvas
 /// changes) get re-pinned and a geometry change rebuilds the card.
-pub fn spawn_dead_zone_rings(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) {
+/// Each ring's visibility follows
+/// `(dead_zones_visible || wanted) && !hidden`; a show/hide arriving
+/// from outside (Close satellite, menu toggle) folds back into the
+/// `visibility` sets, which is what lets the master switch restore
+/// exactly the previously open rings.
+pub fn spawn_dead_zone_rings(
+    board: &FloatingBoard,
+    state: &Arc<Mutex<SharedState>>,
+    visibility: RingVisibility,
+) {
     let board_tick = board.clone();
     let state_tick = state.clone();
     let rings: Rc<RefCell<HashMap<String, RingGeometry>>> = Rc::new(RefCell::new(HashMap::new()));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
-        let (zones, calibration, canvas, rotation) = {
+        let (zones, master, calibration, canvas, rotation) = {
             let Ok(s) = state_tick.lock() else {
                 return ControlFlow::Continue;
             };
             (
                 s.dead_zones.clone(),
+                s.dead_zones_visible,
                 s.calibration,
                 s.canvas_size,
                 s.rotation,
             )
         };
         let mut rings = rings.borrow_mut();
+        let mut wanted = visibility.wanted.borrow_mut();
+        let mut hidden = visibility.hidden.borrow_mut();
         // Zones the calibration cannot map get no ring; without
         // calibration every ring is stale and drops out.
         let Some(cal) = calibration else {
@@ -121,6 +161,10 @@ pub fn spawn_dead_zone_rings(board: &FloatingBoard, state: &Arc<Mutex<SharedStat
                 rings.remove(&name);
             }
         }
+        // Dead memory prunes with the roster - a re-added zone starts
+        // un-wanted and un-hidden.
+        wanted.retain(|name| live_names.contains(name));
+        hidden.retain(|name| live_names.contains(name));
         for zone in &zones {
             let center = cal.mm_to_screen(zone.center, canvas, rotation);
             let zone_radius = cal
@@ -128,6 +172,7 @@ pub fn spawn_dead_zone_rings(board: &FloatingBoard, state: &Arc<Mutex<SharedStat
                 .as_f64();
             let outer_diameter = 2.0 * (zone_radius + RING_GAP + RING_WIDTH);
             let name = zone.name.as_str().to_string();
+            let desired = (master || wanted.contains(&name)) && !hidden.contains(&name);
             match rings.get(&name) {
                 Some(existing)
                     if (existing.outer_diameter - outer_diameter).abs() < 1.0
@@ -142,7 +187,8 @@ pub fn spawn_dead_zone_rings(board: &FloatingBoard, state: &Arc<Mutex<SharedStat
                         }
                     }
                 }
-                Some(_) => {
+                Some(existing) => {
+                    let was_visible = existing.was_visible;
                     remove_ring(&board_tick, &name);
                     rings.remove(&name);
                     add_ring(
@@ -152,13 +198,15 @@ pub fn spawn_dead_zone_rings(board: &FloatingBoard, state: &Arc<Mutex<SharedStat
                         center,
                         zone_radius,
                         outer_diameter,
+                        desired,
                     );
                     rings.insert(
-                        name,
+                        name.clone(),
                         RingGeometry {
                             center,
                             outer_diameter,
                             enabled: zone.enabled,
+                            was_visible,
                         },
                     );
                 }
@@ -170,16 +218,41 @@ pub fn spawn_dead_zone_rings(board: &FloatingBoard, state: &Arc<Mutex<SharedStat
                         center,
                         zone_radius,
                         outer_diameter,
+                        desired,
                     );
                     rings.insert(
-                        name,
+                        name.clone(),
                         RingGeometry {
                             center,
                             outer_diameter,
                             enabled: zone.enabled,
+                            was_visible: desired,
                         },
                     );
                 }
+            }
+            // Visibility machine: a change the sets did not cause is
+            // external (Close satellite, menu toggle) and folds back
+            // into wanted/hidden - that is the memory the master
+            // switch restores from.
+            if let (Ok(card), Some(ring)) = (board_tick.card(&ring_id(&name)), rings.get_mut(&name))
+            {
+                // `Card::is_visible` is the widget's own GTK flag -
+                // the board hides the scaling wrapper, so ask it.
+                let actual = board_tick.is_card_visible(&card.id()).unwrap_or(false);
+                if actual != ring.was_visible {
+                    if actual {
+                        wanted.insert(name.clone());
+                        hidden.remove(&name);
+                    } else {
+                        hidden.insert(name.clone());
+                    }
+                }
+                let desired = (master || wanted.contains(&name)) && !hidden.contains(&name);
+                if actual != desired {
+                    let _ = board_tick.set_card_visible(&card.id(), desired);
+                }
+                ring.was_visible = board_tick.is_card_visible(&card.id()).unwrap_or(false);
             }
         }
         ControlFlow::Continue
@@ -197,9 +270,11 @@ fn remove_ring(board: &FloatingBoard, name: &str) {
 }
 
 /// Adds one ring card for `zone`, centered on the zone's screen
-/// position. `CardContent::Cover` lets the face paint the whole
-/// bounding box - the card's annulus silhouette clips it down to the
-/// ring band, so the hole shows the tabletop through the card.
+/// position and visible only when `visible` - new rings start
+/// hidden unless the master switch or a row toggle asked for them.
+/// `CardContent::Cover` lets the face paint the whole bounding
+/// box - the card's annulus silhouette clips it down to the ring
+/// band, so the hole shows the tabletop through the card.
 fn add_ring(
     board: &FloatingBoard,
     state: &Arc<Mutex<SharedState>>,
@@ -207,6 +282,7 @@ fn add_ring(
     center: Vec2<Pixels>,
     zone_radius: f64,
     outer_diameter: f64,
+    visible: bool,
 ) {
     let hole_ratio = Fraction::new((zone_radius + RING_GAP) / (outer_diameter / 2.0));
     let hover: Rc<Cell<Option<RingItem>>> = Rc::new(Cell::new(None));
@@ -252,6 +328,7 @@ fn add_ring(
     let Ok(card) = board.card(&id) else {
         return;
     };
+    let _ = board.set_card_visible(&id, visible);
     let card_widget = card.upcast_ref::<gtk4::Widget>().clone();
     wire_ring_input(
         &card_widget,
@@ -399,7 +476,7 @@ fn wire_ring_input(
 }
 
 /// The ring band path (outer circle minus the hole).
-fn ring(cr: &gtk4::cairo::Context, center: f64, inner_radius: f64, outer_radius: f64) {
+pub(crate) fn ring(cr: &gtk4::cairo::Context, center: f64, inner_radius: f64, outer_radius: f64) {
     cr.arc(
         center,
         center,

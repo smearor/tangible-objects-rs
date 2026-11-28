@@ -138,12 +138,17 @@ pub(crate) fn wire_layout(board: &FloatingBoard, layout: Option<BoardLayout>) {
             let mut layout = board_save.layout_snapshot();
             // Ring cards are zone-bound chrome: their position derives
             // from the dead zone, never from saved geometry - keep
-            // them out of `gui-cards.toml`.
+            // them out of `gui-cards.toml`. Same for the seat
+            // positioning rings, which pin to their seat's pose.
             layout.cards.retain(|placement| {
                 !placement
                     .id
                     .as_str()
                     .starts_with(crate::dead_zone_ring::RING_ID_PREFIX)
+                    && !placement
+                        .id
+                        .as_str()
+                        .starts_with(crate::seats_card::POSITIONING_ID_PREFIX)
             });
             save_layout(&layout);
         }

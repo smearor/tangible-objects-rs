@@ -2,6 +2,7 @@
 //! GTK main loop (reader) - the GUI's entire cross-thread contract.
 
 use std::collections::BTreeMap;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -101,10 +102,11 @@ pub struct SharedState {
     /// thread drains it into the runtime (`SetBackgroundAlpha`
     /// semantics) so the interface-visible state stays authoritative.
     pub background_alpha_request: Option<BackgroundAlpha>,
-    /// Registered dead zones - the overlay data set.
+    /// Registered dead zones - the ring cards' data set.
     pub dead_zones: Vec<DeadZone>,
-    /// Whether the dead-zone overlay is drawn
-    /// (`SetDeadZonesVisible`/`--dead-zones-visible`).
+    /// Whether the dead-zone ring cards are shown
+    /// (`SetDeadZonesVisible`/`--dead-zones-visible`) - the master
+    /// switch gating the ring visibility formula.
     pub dead_zones_visible: bool,
     /// Spell-gesture overlay visible (`SetSpellsVisible`, SPELLS.md).
     pub spells_visible: bool,
@@ -156,12 +158,13 @@ pub struct SharedState {
     /// Whether the positions overlay is drawn
     /// (`SetPositionsVisible`/`--positions-visible`).
     pub positions_visible: bool,
-    /// Whether the seat overlay is drawn
+    /// Whether the seat positioning ring cards are shown
     /// (`SetSeatsVisible`/`--seats-visible`,
-    /// TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md).
+    /// TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md) - the master switch
+    /// gating the ring visibility formula.
     pub seats_visible: bool,
-    /// Claimed seat sessions with their rosters - the seat overlay's
-    /// and seats card's data.
+    /// Claimed seat sessions with their rosters - the positioning
+    /// rings' and seats card's data.
     pub seat_sessions: Vec<SeatSession>,
     /// Whether touches pass through to the desktop except on GUI
     /// elements (`SetTouchPassthrough`/`--touch-passthrough`).
@@ -313,12 +316,26 @@ impl SharedState {
         }))
     }
 
-    /// The single live contact when exactly one is active - the
+    /// The single free contact when exactly one is active - the
     /// precondition of the touch-positioned `Add` buttons (dead
-    /// zones, seats).
+    /// zones, seats). "Free" means neither bound to a matched
+    /// tangible nor inside a card's footprint: a marker resting on
+    /// the table and the tap on the `Add` button itself must not
+    /// break the count - live mode keeps card contacts in `touches`
+    /// so `matches`' `touch_indices` stay aligned.
     pub(crate) fn single_touch(&self) -> Option<&TouchPoint> {
-        match self.touches.len() {
-            1 => self.touches.first(),
+        let bound: HashSet<usize> = self
+            .matches
+            .iter()
+            .flat_map(|pattern_match| pattern_match.all_indices())
+            .collect();
+        let mut free = self
+            .touches
+            .iter()
+            .enumerate()
+            .filter(|(index, touch)| !bound.contains(index) && !self.inside_card(touch.pos));
+        match (free.next(), free.next()) {
+            (Some((_, touch)), None) => Some(touch),
             _ => None,
         }
     }
@@ -351,27 +368,30 @@ impl SharedState {
             .unwrap_or_else(|| "zone-gui".to_string())
     }
 
+    /// Whether the millimeter position lands inside a visible card's
+    /// footprint - the per-contact half of `filter_card_touches`,
+    /// shared with `single_touch`. `false` without calibration,
+    /// canvas size or cards.
+    fn inside_card(&self, pos: Vec2<Millimeters>) -> bool {
+        let Some(cal) = self.calibration else {
+            return false;
+        };
+        if self.card_footprints.is_empty() || self.canvas_size.x <= 0.0 {
+            return false;
+        }
+        let px = cal.mm_to_screen(pos, self.canvas_size, self.rotation);
+        self.card_footprints
+            .iter()
+            .filter(|card| card.visible)
+            .any(|card| card.contains(px))
+    }
+
     /// Drops contacts that land inside a visible card's footprint -
     /// card taps are GUI interactions, not surface figure points:
     /// they must not disturb the training stability window or draw a
     /// surface dot. No-op without calibration, canvas size or cards.
     pub fn filter_card_touches(&self, touches: &mut Vec<TouchPoint>) {
-        let Some(cal) = self.calibration else {
-            return;
-        };
-        if self.card_footprints.is_empty() || self.canvas_size.x <= 0.0 {
-            return;
-        }
-        let canvas = self.canvas_size;
-        let rotation = self.rotation;
-        touches.retain(|touch| {
-            let px = cal.mm_to_screen(touch.pos, canvas, rotation);
-            !self
-                .card_footprints
-                .iter()
-                .filter(|card| card.visible)
-                .any(|card| card.contains(px))
-        });
+        touches.retain(|touch| !self.inside_card(touch.pos));
     }
 }
 

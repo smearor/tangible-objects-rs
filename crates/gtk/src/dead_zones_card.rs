@@ -17,6 +17,7 @@ use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
 use gtk4::Switch;
+use gtk4::ToggleButton;
 use gtk4::glib::ControlFlow;
 use gtk4::glib::SignalHandlerId;
 use gtk4::prelude::*;
@@ -29,7 +30,9 @@ use tangible_objects_model::Registration;
 use tangible_objects_runtime::ControlCommand;
 use tokio::sync::oneshot;
 
+use crate::dead_zone_ring::RingVisibility;
 use crate::language_loader;
+use crate::seats_card::crosshair_icon;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
 
@@ -57,15 +60,24 @@ struct DeadZoneRow {
     enabled_signal: SignalHandlerId,
     /// User flip awaiting engine confirmation (500 ms window).
     enabled_pending: Rc<Cell<Option<(bool, Instant)>>>,
+    /// Ring-positioning toggle - opens the zone's annulus ring on
+    /// the board; its state mirrors the ring's board visibility.
+    positioning: ToggleButton,
 }
 
 /// Builds the dead-zones card content: one row per registered zone
-/// (`Name | Position | Radius | Hit | Remove`) plus the `Add` button -
-/// armed only while exactly one touch is live, registering a
-/// `DEAD_ZONE_RADIUS_MM` zone at that contact's position. Adds and
-/// removals stay session-scoped; the Save button commits both to
-/// `dead_zones.d`.
-pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
+/// (`Name | Position | Radius | Hit | Enabled | Position | Remove`)
+/// plus the `Add` button - armed only while exactly one touch is
+/// live, registering a `DEAD_ZONE_RADIUS_MM` zone at that contact's
+/// position. The per-row crosshair toggle opens the zone's ring
+/// card on the board through `visibility` (the same wanted/hidden
+/// sets the master switch and the ring's Close satellite write).
+/// Adds and removals stay session-scoped; the Save button commits
+/// both to `dead_zones.d`.
+pub fn create_dead_zones_card(
+    state: &Arc<Mutex<SharedState>>,
+    visibility: &RingVisibility,
+) -> GtkBox {
     let grid = Grid::new();
     grid.set_column_spacing(12);
     grid.set_row_spacing(4);
@@ -78,6 +90,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         fl!(language_loader(), "touch-slot"),
         fl!(language_loader(), "touch-id"),
         fl!(language_loader(), "col-enabled"),
+        fl!(language_loader(), "seat-position"),
         fl!(language_loader(), "dead-zone-remove"),
     ];
     for (col, label) in headers.iter().enumerate() {
@@ -124,46 +137,18 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     });
 
     let rows: Rc<RefCell<Vec<DeadZoneRow>>> = Rc::new(RefCell::new(Vec::new()));
+    let visibility = visibility.clone();
     let state_tick = state.clone();
     let rows_tick = rows.clone();
     let grid_tick = grid.clone();
     let add_btn_tick = add_btn.clone();
     let empty_label = fl!(language_loader(), "dead-zones-empty");
     let empty_shown = Rc::new(Cell::new(false));
-    // Overlay auto-show: opening the card switches the dead-zone
-    // overlay on; closing restores the previous state. `auto_vis`:
-    // 0 = untouched, 1 = enable sent (pending sync), 2 = confirmed ours.
-    let was_open = Cell::new(false);
-    let auto_vis = Cell::new(0u8);
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
-        let open = grid_tick.is_visible();
-        if open && !was_open.get() && !s.dead_zones_visible {
-            if let Some(handle) = &s.command_handle {
-                handle
-                    .try_send_command(ControlCommand::SetDeadZonesVisible(true))
-                    .ok();
-            }
-            auto_vis.set(1);
-        } else if !open && was_open.get() && auto_vis.get() > 0 {
-            if let Some(handle) = &s.command_handle {
-                handle
-                    .try_send_command(ControlCommand::SetDeadZonesVisible(false))
-                    .ok();
-            }
-            auto_vis.set(0);
-        }
-        if open && auto_vis.get() == 1 && s.dead_zones_visible {
-            auto_vis.set(2);
-        } else if auto_vis.get() == 2 && !s.dead_zones_visible {
-            // The user switched the overlay off while the card was
-            // open - we no longer own it, closing leaves it off anyway.
-            auto_vis.set(0);
-        }
-        was_open.set(open);
         add_btn_tick.set_sensitive(s.single_touch().is_some());
         let mut rows = rows_tick.borrow_mut();
         let names: Vec<&DeadZoneName> = s.dead_zones.iter().map(|zone| &zone.name).collect();
@@ -183,7 +168,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                 let label = Label::new(Some(&empty_label));
                 label.set_halign(Align::Start);
                 label.set_opacity(0.5);
-                grid_tick.attach(&label, 0, 1, 8, 1);
+                grid_tick.attach(&label, 0, 1, 9, 1);
                 empty_shown.set(true);
             } else {
                 for (row_index, name) in names.iter().enumerate() {
@@ -218,6 +203,24 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                             gtk4::glib::Propagation::Proceed
                         })
                     };
+                    let position_toggle = ToggleButton::new();
+                    position_toggle.set_child(Some(&crosshair_icon()));
+                    position_toggle.set_halign(Align::Start);
+                    position_toggle
+                        .set_tooltip_text(Some(&fl!(language_loader(), "seat-position")));
+                    let zone_name = (*name).clone();
+                    let wanted_toggle = visibility.wanted.clone();
+                    let hidden_toggle = visibility.hidden.clone();
+                    position_toggle.connect_toggled(move |button| {
+                        let key = zone_name.as_str().to_string();
+                        if button.is_active() {
+                            wanted_toggle.borrow_mut().insert(key.clone());
+                            hidden_toggle.borrow_mut().remove(&key);
+                        } else {
+                            wanted_toggle.borrow_mut().remove(&key);
+                            hidden_toggle.borrow_mut().insert(key);
+                        }
+                    });
                     let remove = Button::from_icon_name("user-trash-symbolic");
                     let zone_name = (*name).clone();
                     let state_remove = state_tick.clone();
@@ -240,7 +243,8 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                     grid_tick.attach(&slot, 4, grid_row, 1, 1);
                     grid_tick.attach(&id, 5, grid_row, 1, 1);
                     grid_tick.attach(&enabled, 6, grid_row, 1, 1);
-                    grid_tick.attach(&remove, 7, grid_row, 1, 1);
+                    grid_tick.attach(&position_toggle, 7, grid_row, 1, 1);
+                    grid_tick.attach(&remove, 8, grid_row, 1, 1);
                     rows.push(DeadZoneRow {
                         name: (*name).clone(),
                         position,
@@ -251,6 +255,7 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                         enabled,
                         enabled_signal,
                         enabled_pending,
+                        positioning: position_toggle,
                     });
                 }
             }
@@ -302,6 +307,20 @@ pub fn create_dead_zones_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                     row.enabled.set_active(zone.enabled);
                     row.enabled.unblock_signal(&row.enabled_signal);
                 }
+            }
+            // Ring toggle mirrors the visibility formula the ring
+            // tick enforces - a Close satellite fold-back arrives
+            // through `hidden` and untoggles the row. Borrows drop
+            // before `set_active` re-fires the handler's
+            // `borrow_mut`.
+            let ring_visible = {
+                let wanted = visibility.wanted.borrow();
+                let hidden = visibility.hidden.borrow();
+                (s.dead_zones_visible || wanted.contains(zone.name.as_str()))
+                    && !hidden.contains(zone.name.as_str())
+            };
+            if row.positioning.is_active() != ring_visible {
+                row.positioning.set_active(ring_visible);
             }
         }
         ControlFlow::Continue

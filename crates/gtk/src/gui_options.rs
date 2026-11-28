@@ -20,7 +20,7 @@ pub struct GuiOptions {
     /// and UI chrome stay opaque; only the black fill translucents
     /// (`cairo` alpha, not window opacity).
     pub background_alpha: BackgroundAlpha,
-    /// Whether the dead-zone overlay starts drawn
+    /// Whether the dead-zone ring cards start shown
     /// (`SetDeadZonesVisible` commands toggle afterwards).
     pub dead_zones_visible: bool,
     /// Whether the spell-gesture overlay starts drawn
@@ -41,8 +41,9 @@ pub struct GuiOptions {
     /// Whether the positions overlay starts drawn
     /// (`SetPositionsVisible` commands toggle afterwards).
     pub positions_visible: bool,
-    /// Whether the seat overlay starts drawn (`SetSeatsVisible`
-    /// commands toggle afterwards; TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md).
+    /// Whether the seat positioning ring cards start shown
+    /// (`SetSeatsVisible` commands toggle afterwards;
+    /// TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md).
     pub seats_visible: bool,
     /// Whether touches pass through the window to the desktop except
     /// on GUI elements (`SetTouchPassthrough` commands toggle

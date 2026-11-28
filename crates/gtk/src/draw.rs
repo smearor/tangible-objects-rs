@@ -8,12 +8,6 @@ use std::time::Instant;
 use i18n_embed_fl::fl;
 use smearor_commons_color::Alpha;
 use smearor_commons_color::Color;
-use smearor_commons_drawing::CairoTarget;
-use smearor_commons_drawing::DrawPrimitiveOps;
-use smearor_commons_drawing::DrawTextOps;
-use smearor_commons_drawing::FillCircle;
-use smearor_commons_drawing::StrokeCircle;
-use smearor_commons_geometry::Circle;
 use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
@@ -24,15 +18,12 @@ use smearor_commons_geometry::Vec2;
 use smearor_commons_layout::Seat;
 use smearor_commons_layout::TableSide;
 use tangible_objects_model::Calibration;
-use tangible_objects_model::DeadZone;
 use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FieldSet;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::PatternMatch;
 use tangible_objects_model::PhysicalShape;
 use tangible_objects_model::Region;
-use tangible_objects_model::SeatMarkerState;
-use tangible_objects_model::SeatSession;
 use tangible_objects_model::SpellMatched;
 use tangible_objects_model::TangibleRenderMode;
 use tangible_objects_model::TouchSet;
@@ -132,18 +123,6 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
             &to_screen,
         );
     }
-    if s.dead_zones_visible {
-        // Unfiltered contacts: `s.touches` is the ingest-filtered set,
-        // so a suppressed contact inside a zone only shows up here.
-        draw_dead_zones(
-            cr,
-            size,
-            &s.dead_zones,
-            (&s.unfiltered_touches).into(),
-            &to_screen,
-            &to_radius,
-        );
-    }
     if s.edge_margin_visible {
         draw_edge_margin(cr, s.edge_margin, &cal, &to_screen);
     }
@@ -153,20 +132,6 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
     if s.grid_visible {
         draw_grid(cr, &cal, &to_screen);
     }
-    if s.seats_visible {
-        let bounds = s
-            .device_info
-            .as_ref()
-            .and_then(|info| info.surface_bounds())
-            .unwrap_or_else(|| {
-                Rect::new(
-                    Vec2::<Millimeters>::new(0.0, 0.0),
-                    Vec2::new(cal.width_mm().as_f64(), cal.height_mm().as_f64()),
-                )
-            });
-        draw_seats(cr, &s.seat_sessions, &s.pattern_styles, bounds, &to_screen);
-    }
-
     if mode == GuiMode::Training {
         draw_training(cr, touches.into(), &to_screen, &s);
     } else {
@@ -309,55 +274,6 @@ fn draw_spell_diagnostics(
     }
 }
 
-/// Dead-zone overlay: a red circle per suppressed spot - unfilled
-/// while no touch sits inside, solid-filled while a contact is being
-/// suppressed by the zone. Drawn beneath the figure/touch layer.
-fn draw_dead_zones(
-    cr: &cairo::Context,
-    size: Size<i32>,
-    zones: &[DeadZone],
-    touches: TouchSet<'_>,
-    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
-    to_radius: &impl Fn(Vec2<Millimeters>, Millimeters) -> Pixels,
-) {
-    let mut target = CairoTarget::new(cr, size.map(|v| v.max(0) as u32));
-    for zone in zones {
-        let center = to_screen(&zone.center);
-        let circle = Circle::new(center, to_radius(zone.center, zone.radius).as_f64());
-
-        // A disabled zone stays visible as a dimmed outline - it
-        // filters nothing, so it also cannot "hit" a contact.
-        let dim = if zone.enabled { 1.0 } else { 0.35 };
-        let hit = zone.enabled && touches.iter().any(|touch| zone.contains(&touch.pos));
-        if hit {
-            let _ = target.fill_circle(FillCircle::new(circle, SceneColor::DeadZone.color(), 0.45));
-        }
-        let _ = target.stroke_circle(StrokeCircle::new(
-            circle,
-            SceneColor::DeadZone.color(),
-            Pixels::new(2.5_f32),
-            0.9 * dim,
-        ));
-
-        let name = zone.name.as_str();
-        let label_y = center.y + circle.radius + 18.0;
-        // `text_extents` still comes off the raw context - the text
-        // op needs the centered baseline point, the shared vocabulary
-        // has no measure op.
-        let label_x = match cr.text_extents(name) {
-            Ok(ext) => center.x - ext.width() / 2.0,
-            Err(_) => center.x,
-        };
-        let _ = target.draw_text(
-            None,
-            Vec2::<Pixels, f32>::new(label_x as f32, label_y as f32),
-            name,
-            Pixels::new(16.0_f32),
-            SceneColor::DeadZoneLabel.color().with_alpha(0.9 * dim),
-        );
-    }
-}
-
 /// Edge-margin overlay: semi-transparent bands and a dashed inner
 /// border marking the strip where contacts are ingest-filtered.
 fn draw_edge_margin(
@@ -469,7 +385,7 @@ fn field_screen_region(set: &FieldSet, field: &tangible_objects_model::Field) ->
 /// inverse of `Seat::from_position`: `side` picks the edge, `offset`
 /// (`HALF` when unpinned) the fraction along it. Used for virtual
 /// and absent seats, whose organizational pose is all that remains.
-fn seat_edge_position(seat: &Seat, bounds: &Rect<Millimeters>) -> Vec2<Millimeters> {
+pub(crate) fn seat_edge_position(seat: &Seat, bounds: &Rect<Millimeters>) -> Vec2<Millimeters> {
     let offset = seat.offset.unwrap_or(Fraction::HALF).as_f64();
     let (min, size) = (bounds.min, bounds.size);
     match seat.side {
@@ -477,85 +393,6 @@ fn seat_edge_position(seat: &Seat, bounds: &Rect<Millimeters>) -> Vec2<Millimete
         TableSide::Left => Vec2::new(min.x, min.y + size.y * offset),
         TableSide::Top => Vec2::new(min.x + size.x * offset, min.y),
         TableSide::Right => Vec2::new(min.x + size.x, min.y + size.y * offset),
-    }
-}
-
-/// Seat overlay (TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md): a ring plus a
-/// gaze indicator per declared seat at its *organizational* place -
-/// the edge point of `pose.seat`. The marker tangible renders as a
-/// normal figure in `draw_live`; duplicating it on the field would
-/// hide that the seat is an edge location. Anchored seats inherit
-/// their marker profile's color (`match_color` - the same chain the
-/// figure visuals use); virtual seats get the neutral `Seat` slot.
-/// `Absent` seats render dimmed at their retained pose's edge point.
-fn draw_seats(
-    cr: &cairo::Context,
-    sessions: &[SeatSession],
-    styles: &[PatternStyle],
-    bounds: Rect<Millimeters>,
-    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
-) {
-    const RING_RADIUS: f64 = 22.0;
-    const INDICATOR_MM: f64 = 16.0;
-
-    for session in sessions {
-        for seat in &session.seats {
-            let color = seat
-                .marker
-                .map(|id| match_color(styles, id))
-                .unwrap_or_else(|| SceneColor::Seat.color());
-            let alpha = match seat.state {
-                SeatMarkerState::Anchored => 0.9,
-                SeatMarkerState::Absent => 0.3,
-                SeatMarkerState::Virtual => 0.7,
-            };
-            let center_mm = seat_edge_position(&seat.pose.seat, &bounds);
-            let center = to_screen(&center_mm);
-
-            color.apply_alpha(cr, alpha * 0.25);
-            cr.arc(
-                center.x,
-                center.y,
-                RING_RADIUS,
-                0.0,
-                2.0 * std::f64::consts::PI,
-            );
-            let _ = cr.fill();
-            color.apply_alpha(cr, alpha);
-            cr.set_line_width(2.5);
-            cr.new_sub_path();
-            cr.arc(
-                center.x,
-                center.y,
-                RING_RADIUS,
-                0.0,
-                2.0 * std::f64::consts::PI,
-            );
-            let _ = cr.stroke();
-
-            // Gaze indicator: the marker's free radial orientation,
-            // drawn in surface space so the display rotation maps it
-            // like every other overlay line.
-            let orientation = seat.pose.orientation.as_f64();
-            let gaze_mm = center_mm
-                + Vec2::new(
-                    orientation.cos() * INDICATOR_MM,
-                    orientation.sin() * INDICATOR_MM,
-                );
-            let gaze = to_screen(&gaze_mm);
-            cr.new_sub_path();
-            cr.move_to(center.x, center.y);
-            cr.line_to(gaze.x, gaze.y);
-            let _ = cr.stroke();
-
-            cr.set_font_size(14.0);
-            let name = seat.name.as_str();
-            match cr.text_extents(name) {
-                Ok(ext) => cr.move_to(center.x - ext.width() / 2.0, center.y + RING_RADIUS + 18.0),
-                Err(_) => cr.move_to(center.x, center.y + RING_RADIUS + 18.0),
-            }
-            let _ = cr.show_text(name);
-        }
     }
 }
 
@@ -832,7 +669,7 @@ fn draw_physical_shape(
 
 /// The declared profile color for `pattern_id`, falling back to the
 /// hash palette.
-fn match_color(styles: &[PatternStyle], pattern_id: PatternId) -> Color<f64> {
+pub(crate) fn match_color(styles: &[PatternStyle], pattern_id: PatternId) -> Color<f64> {
     styles
         .iter()
         .find(|style| style.pattern_id == pattern_id)

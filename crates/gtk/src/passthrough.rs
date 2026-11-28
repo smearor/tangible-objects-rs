@@ -132,8 +132,11 @@ fn card_footprints(board: &FloatingBoard) -> Vec<CardFootprint> {
             let alignment = board.card_alignment(card);
             let rendered = alignment.rendered;
             let placed = alignment.placed;
+            // `Card::is_visible` is the widget's own GTK flag - the
+            // board hides the scaling wrapper, so ask it.
+            let visible = board.is_card_visible(&card.id()).unwrap_or(false);
             let mut chain = Vec::new();
-            if card.is_visible()
+            if visible
                 && let Some(drift) = alignment.drift
                 && (drift.x.abs() > 1.0 || drift.y.abs() > 1.0)
             {
@@ -154,7 +157,7 @@ fn card_footprints(board: &FloatingBoard) -> Vec<CardFootprint> {
                 rotation = ?geometry.rotation,
                 scale = ?geometry.scale,
                 footprint = ?extents.map(|e| (e.min.x, e.min.y, e.size.x, e.size.y)),
-                visible = %card.is_visible(),
+                visible = %visible,
                 "passthrough card footprint"
             );
             let (_, natural) = card.measure_size();
@@ -163,7 +166,7 @@ fn card_footprints(board: &FloatingBoard) -> Vec<CardFootprint> {
                 position: geometry.position.into(),
                 rotation: geometry.rotation,
                 scale: ScaleFactor::new(geometry.scale.into()),
-                visible: card.is_visible(),
+                visible,
                 footprint: extents,
                 natural: natural.with_unit::<Pixels>(),
                 allocated: card.allocated_size().with_unit::<Pixels>(),
@@ -299,9 +302,10 @@ fn log_region_change(region: &Region, footprints: &[CardFootprint], last_hash: &
 /// not cover satellite widgets (they live outside the card's own
 /// footprint), so each card's orbit disc is unioned here or its
 /// satellite chrome stays touch-dead under passthrough. Dead-zone
-/// ring cards carry a Close satellite; their ids are dynamic
-/// (`RING_ID_PREFIX`), so the pass matches by prefix.
-// The ring cards are the only satellite mount right now - keep the
+/// ring cards carry a Close satellite, seat positioning rings carry
+/// the rotate trio; both ids are dynamic (`RING_ID_PREFIX`,
+/// `POSITIONING_ID_PREFIX`), so the pass matches by prefix.
+// The ring cards are the only satellite mounts right now - keep the
 // static list for fixed-id cards that mount satellites later.
 const SATELLITE_CARDS: &[&str] = &[];
 
@@ -321,11 +325,12 @@ fn union_satellite_orbits(board: &FloatingBoard, region: &Region) {
         let id = card.id();
         let name = id.as_str();
         if !name.starts_with(crate::dead_zone_ring::RING_ID_PREFIX)
+            && !name.starts_with(crate::seats_card::POSITIONING_ID_PREFIX)
             && !SATELLITE_CARDS.contains(&name)
         {
             continue;
         }
-        if !card.is_visible() {
+        if !board.is_card_visible(&id).unwrap_or(false) {
             continue;
         }
         let Some(extents) = region_extents(&card.footprint()) else {
