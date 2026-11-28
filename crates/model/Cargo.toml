@@ -37,6 +37,7 @@ serde.workspace = true
 smearor-commons-color.workspace = true
 smearor-commons-geometry.workspace = true
 smearor-commons-layout.workspace = true
+smearor-commons-timing.workspace = true
 serde_json = { workspace = true, optional = true }
 thiserror.workspace = true
 toml.workspace = true

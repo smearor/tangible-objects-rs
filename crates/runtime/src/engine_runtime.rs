@@ -11,6 +11,7 @@ use tokio::sync::watch;
 use smearor_commons_color::AlphaPercent;
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_layout::SeatPose;
+use smearor_commons_timing::FrameMeter;
 use tangible_objects_engine::EngineEvent;
 use tangible_objects_engine::EngineFrame;
 use tangible_objects_engine::LegacyMode;
@@ -61,6 +62,11 @@ pub const EVENT_CHANNEL_CAPACITY: usize = 256;
 /// Capacity of the control command channel back to the device loop.
 pub const COMMAND_CHANNEL_CAPACITY: usize = 32;
 
+/// Frames between `FrameMeter::sample()` calls in `publish` - every
+/// 16th publish is a ~130 ms window at a 120 Hz cadence, so the
+/// published `fps` is a smoothed rate, not per-frame jitter.
+const FPS_SAMPLE_FRAMES: u64 = 16;
+
 /// Daemon-side runtime: publishes frames, runs set tracking and receives
 /// control commands.
 ///
@@ -108,6 +114,10 @@ pub struct EngineRuntime {
     profiles: Arc<RwLock<Vec<ProfileInfo>>>,
     /// Accumulated session recognition metrics.
     metrics: SessionMetrics,
+    /// Publish-rate meter feeding `SessionMetrics::fps`/`avg_fps` -
+    /// sampled every `FPS_SAMPLE_FRAMES` publishes (~130 ms at 120 Hz)
+    /// so the instantaneous rate stays a windowed, smoothed value.
+    frame_meter: FrameMeter,
     /// User-facing message shown by the GUI (`ShowMessage` command).
     message: Option<String>,
     /// Whether the daemon-embedded GUI window is shown
@@ -222,6 +232,7 @@ impl EngineRuntime {
             dead_zone_filtered: ContactCount::default(),
             profiles: profiles.clone(),
             metrics: SessionMetrics::default(),
+            frame_meter: FrameMeter::new(),
             message: None,
             #[cfg(feature = "gui")]
             gui_visible: true,
@@ -497,6 +508,12 @@ impl EngineRuntime {
             frame.ran_generic,
             frame.candidates_tested,
         );
+        self.frame_meter.record();
+        if self.frame_meter.frames().is_multiple_of(FPS_SAMPLE_FRAMES) {
+            self.frame_meter.sample();
+        }
+        self.metrics.fps = self.frame_meter.last_rate();
+        self.metrics.avg_fps = self.frame_meter.average();
         self.snapshot.send_replace(EngineSnapshot {
             tracked: tracked.to_vec(),
             touches: frame.touches.clone(),
@@ -618,6 +635,7 @@ impl EngineRuntime {
     /// Resets the session metric counters.
     pub fn reset_metrics(&mut self) {
         self.metrics.reset();
+        self.frame_meter.reset();
     }
 
     /// Sets the user-facing message shown by the GUI; `None` clears it.

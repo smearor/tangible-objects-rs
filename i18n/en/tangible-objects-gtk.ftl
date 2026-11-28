@@ -109,6 +109,7 @@ metric-active = Active frames
 metric-generic = Generic frames
 metric-candidates = Candidates
 metric-tangibles = Tangibles
+metric-slot-churn = Slot churn
 card-dead-zones-title = Dead zones
 toggle-dead-zones = Dead zones
 dead-zone-name = Name

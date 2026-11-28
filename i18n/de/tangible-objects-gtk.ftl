@@ -109,6 +109,7 @@ metric-active = Aktive Frames
 metric-generic = Generische Frames
 metric-candidates = Kandidaten
 metric-tangibles = Figuren
+metric-slot-churn = Slot-Churn
 card-dead-zones-title = Dead-Zones
 toggle-dead-zones = Dead-Zones
 dead-zone-name = Name

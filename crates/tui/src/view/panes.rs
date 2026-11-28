@@ -64,7 +64,11 @@ pub fn draw_metrics(frame: &mut Frame, app: &App, area: Rect) {
             language_loader(),
             "metrics-frames",
             frames = (metrics.frames.as_u64() as i64),
-            tracked = (metrics.tracked_frames.as_u64() as i64)
+            tracked = (metrics.tracked_frames.as_u64() as i64),
+            fps = metrics
+                .fps
+                .map(|rate| format!("{:.0}", rate.as_f64()))
+                .unwrap_or_else(|| "-".to_string())
         )));
         lines.push(Line::from(fl!(
             language_loader(),

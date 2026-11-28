@@ -22,6 +22,7 @@ tangible-objects-model.workspace = true
 smearor-commons-color.workspace = true
 smearor-commons-geometry.workspace = true
 smearor-commons-layout.workspace = true
+smearor-commons-timing.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 zvariant = { workspace = true, optional = true }

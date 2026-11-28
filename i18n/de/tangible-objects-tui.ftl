@@ -25,6 +25,6 @@ field-info = info
 # TUI - metrics pane + log
 metrics-filter = filter: { $mode }   [f wechseln]
 metrics-stages = stufen: { $count }
-metrics-frames = frames { $frames } verfolgt { $tracked }
+metrics-frames = frames { $frames } verfolgt { $tracked } fps { $fps }
 metrics-contacts = kontakte { $contacts } figuren { $tangibles }
 log-lagged = rückstand - { $count } ereignisse übersprungen

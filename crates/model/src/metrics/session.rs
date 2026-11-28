@@ -3,6 +3,7 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 use serde::Serialize;
+use smearor_commons_timing::FrameRate;
 
 use crate::CandidateCount;
 use crate::ContactCount;
@@ -50,6 +51,12 @@ pub struct SessionMetrics {
     pub patterns: HashMap<PatternName, PatternMetrics>,
     /// Distinct tangible identities ever tracked (churn numerator).
     pub tangible_count: TangibleCount,
+    /// Instantaneous publish rate, sampled over the last ~130 ms
+    /// window (`None` until enough frames arrived).
+    pub fps: Option<FrameRate>,
+    /// Lifetime mean publish rate since the last `reset`
+    /// (`None` until enough frames arrived).
+    pub avg_fps: Option<FrameRate>,
 
     /// Internal: slots' tracking-ID sets (source of `slot_churn`).
     #[serde(skip)]
