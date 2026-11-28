@@ -550,7 +550,9 @@ pub fn run_gui(
             "window { background-color: transparent; } \
              .round-button { border-radius: 50%; min-width: 46px; min-height: 46px; padding: 0; border: 1px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); } \
              .badge-fab { border-radius: 50%; min-width: 92px; min-height: 92px; padding: 0; \
-             border: 2px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); }",
+             border: 2px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); } \
+             .menu-group-header { font-size: 0.8em; font-weight: bold; opacity: 0.65; margin-top: 10px; margin-bottom: 2px; } \
+             .menu-group-header:first-child { margin-top: 0; }",
         );
         if let Some(display) = Display::default() {
             gtk4::style_context_add_provider_for_display(

@@ -48,6 +48,11 @@ background-alpha = Alpha: { $percent }%
 # GTK - Cards
 card-menu-title = Menü
 menu-arrange = Karten anordnen
+menu-group-view = Ansicht
+menu-group-content = Inhalte
+menu-group-setup = Setup
+menu-group-training = Training
+menu-group-other = Sonstige
 card-visualization-title = Visualisierung
 card-filter-title = Filtermodus
 card-profiles-title = Profile

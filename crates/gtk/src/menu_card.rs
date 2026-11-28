@@ -12,6 +12,7 @@ use gtk4::Align;
 use gtk4::Box as GtkBox;
 use gtk4::Button;
 use gtk4::Image;
+use gtk4::Label;
 use gtk4::Orientation;
 use gtk4::ToggleButton;
 use gtk4::prelude::*;
@@ -24,6 +25,27 @@ use crate::language_loader;
 /// The menu card's own id - it is skipped in its toggle list so it can
 /// never close itself.
 pub(crate) const MENU_CARD_ID: &str = "menu";
+
+/// Menu groups: card ids grouped by task - live monitoring ("view"),
+/// content definitions, surface/device setup, mode-bound training.
+/// Group order is fixed; cards keep board order within their group.
+/// Ids not listed here append to a trailing fallback group so future
+/// cards can never silently vanish from the menu.
+const MENU_GROUPS: &[(&str, &[&str])] = &[
+    (
+        "menu-group-view",
+        &["visualization", "info", "touches", "metrics"],
+    ),
+    (
+        "menu-group-content",
+        &["profiles", "seats", "field-sets", "dead-zones"],
+    ),
+    (
+        "menu-group-setup",
+        &["calibration", "device", "filter", "parameters"],
+    ),
+    ("menu-group-training", &["training", "spell-training"]),
+];
 
 /// Builds the menu-card content (toggle list plus Arrange action) and
 /// its folded-content FAB. The list rebuilds on
@@ -48,11 +70,8 @@ pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
             }
             let mut toggles = toggles.borrow_mut();
             toggles.clear();
-            for card in board.cards() {
+            let mut append_toggle = |card: &floating_board::Card| {
                 let id = card.id();
-                if id == CardId::new(MENU_CARD_ID) {
-                    continue;
-                }
                 let button = ToggleButton::with_label(&card.title());
                 button.set_active(board.is_card_visible(&id).unwrap_or(true));
                 let board_click = board.clone();
@@ -62,6 +81,44 @@ pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
                 });
                 body.append(&button);
                 toggles.push((id, button));
+            };
+            let append_header = |label_key: &str| {
+                let header = Label::new(Some(&language_loader().get(label_key)));
+                header.add_css_class("menu-group-header");
+                header.set_halign(Align::Start);
+                body.append(&header);
+            };
+            let cards = board.cards();
+            for (label_key, ids) in MENU_GROUPS {
+                let members: Vec<_> = cards
+                    .iter()
+                    .filter(|card| ids.contains(&card.id().as_str()))
+                    .collect();
+                if members.is_empty() {
+                    continue;
+                }
+                append_header(label_key);
+                for card in members {
+                    append_toggle(card);
+                }
+            }
+            // Cards without a group assignment (new ids) never
+            // silently vanish - they land in a fallback section.
+            let listed: Vec<&str> = MENU_GROUPS
+                .iter()
+                .flat_map(|(_, ids)| ids.iter().copied())
+                .collect();
+            let leftovers: Vec<_> = cards
+                .iter()
+                .filter(|card| {
+                    card.id() != CardId::new(MENU_CARD_ID) && !listed.contains(&card.id().as_str())
+                })
+                .collect();
+            if !leftovers.is_empty() {
+                append_header("menu-group-other");
+                for card in leftovers {
+                    append_toggle(card);
+                }
             }
         })
     };
