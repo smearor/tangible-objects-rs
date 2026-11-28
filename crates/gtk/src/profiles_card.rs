@@ -27,14 +27,24 @@ use gtk4::pango::EllipsizeMode;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 use smearor_commons_color::Color;
+use smearor_commons_drawing::CairoTarget;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::StatusDot;
+use smearor_commons_geometry::Circle;
+use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Size;
+use smearor_commons_geometry::Vec2;
 use tangible_objects_model::FigureColor;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::PatternName;
+use tangible_objects_model::PinCount;
+use tangible_objects_model::TouchPointSlot;
 use tangible_objects_runtime::ControlCommand;
 
 use crate::folded_badge::count_badge;
 use crate::language_loader;
 use crate::metrics_card::meter_area;
+use crate::scene_palette::SceneColor;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
 
@@ -46,8 +56,9 @@ struct ProfileRow {
     /// Editable name cell - the Save button commits changed texts
     /// as renames.
     name: gtk4::Entry,
-    /// Pin count cell - the figure's contact count.
-    points: Label,
+    /// Pin-state dots - one per figure pin, colored by this frame's
+    /// binding status, bound slot IDs underneath.
+    pins: DrawingArea,
     /// Registering application cell.
     owner: Label,
     /// Enable switch - sends `SetProfileEnabled`.
@@ -134,8 +145,10 @@ pub fn create_profiles_card(
                 let name = gtk4::Entry::new();
                 name.set_text(profile.name.as_str());
                 name.set_width_chars(14);
-                let points = Label::new(None);
-                points.set_halign(Align::Start);
+                // Pin-state dots: one `StatusDot` per pattern pin plus
+                // the bound slot ID underneath - the live colors come
+                // from this frame's match (see `pins_area`).
+                let pins = pins_area(state_tick.clone(), profile.pattern_id, profile.num_points);
                 let owner = Label::new(None);
                 owner.set_halign(Align::Start);
                 let enabled = Switch::new();
@@ -202,7 +215,7 @@ pub fn create_profiles_card(
                 match_meter.set_valign(Align::Center);
                 let row = index as i32 + 1;
                 grid.attach(&name, 0, row, 1, 1);
-                grid.attach(&points, 1, row, 1, 1);
+                grid.attach(&pins, 1, row, 1, 1);
                 grid.attach(&owner, 2, row, 1, 1);
                 grid.attach(&enabled, 3, row, 1, 1);
                 grid.attach(&color, 4, row, 1, 1);
@@ -211,7 +224,7 @@ pub fn create_profiles_card(
                 rows.push(ProfileRow {
                     id: profile.pattern_id,
                     name,
-                    points,
+                    pins,
                     owner,
                     enabled,
                     enabled_signal,
@@ -228,7 +241,7 @@ pub fn create_profiles_card(
             if row.name.text() != profile.name.as_str() && !row.name.has_focus() {
                 row.name.set_text(profile.name.as_str());
             }
-            row.points.set_label(&profile.num_points.to_string());
+            row.pins.queue_draw();
             // Reflect the live color (declared `color=` or a
             // `SetProfileColor` from elsewhere).
             let expected = s
@@ -388,4 +401,100 @@ fn pattern_stats(s: &SharedState, name: &PatternName) -> PatternStats {
         }
     }
     stats
+}
+
+/// Horizontal pitch of one pin dot (dot + slot-id text column) in
+/// the `points` column.
+const PIN_DOT_PITCH: f64 = 22.0;
+/// Radius of a pin dot.
+const PIN_DOT_RADIUS: f64 = 6.0;
+/// Baseline offset of the slot-id text under a pin dot.
+const PIN_TEXT_BASELINE: f64 = 27.0;
+/// Drawing height of the pins cell.
+const PINS_HEIGHT: i32 = 30;
+
+/// The `points` column cell - one `StatusDot` per pattern pin plus
+/// the bound slot ID underneath. Green = pin matched this frame,
+/// amber = pin claimed by missing-pin completion or bound via a
+/// re-identified slot (churn), red = missing pin of a placed figure,
+/// gray = figure not on the table. Bound pins order by slot -
+/// `correspondence` (which touch is which reference pin) is only
+/// solved on exact-win frames, not on incumbent re-matches.
+fn pins_area(state: Arc<Mutex<SharedState>>, id: PatternId, num_points: PinCount) -> DrawingArea {
+    let area = DrawingArea::new();
+    area.set_content_width(num_points.as_usize() as i32 * PIN_DOT_PITCH as i32);
+    area.set_content_height(PINS_HEIGHT);
+    let state_draw = state.clone();
+    area.set_draw_func(move |_area, cr, width, height| {
+        let Ok(s) = state_draw.lock() else {
+            return;
+        };
+        // The pattern's strongest match this frame (a multi-instance
+        // figure contributes its best single instance).
+        let figure_match = s
+            .matches
+            .iter()
+            .filter(|m| m.pattern_id == id)
+            .max_by_key(|m| m.all_indices().count());
+        // Bound slots `(slot, claimed)` - genuine contacts plus
+        // missing-pin-completion claims, ordered by slot.
+        let mut bound: Vec<(u32, bool)> = Vec::new();
+        if let Some(m) = figure_match {
+            for index in m.touch_indices.iter().copied() {
+                if let Some(touch) = s.touches.get(index) {
+                    bound.push((touch.slot.as_u32(), false));
+                }
+            }
+            for index in m.claimed_indices.touch_indices() {
+                if let Some(touch) = s.touches.get(index) {
+                    bound.push((touch.slot.as_u32(), true));
+                }
+            }
+        }
+        bound.sort_unstable();
+        bound.dedup();
+        bound.truncate(num_points.as_usize());
+        let placed = figure_match.is_some() || s.tracked.iter().any(|t| t.pattern_id == id);
+        let mut target = CairoTarget::new(cr, Size::new(width.max(0) as u32, height.max(0) as u32));
+        let center_y = PIN_DOT_RADIUS + 2.0;
+        for index in 0..num_points.as_usize() {
+            let center_x = PIN_DOT_PITCH / 2.0 + index as f64 * PIN_DOT_PITCH;
+            let (color, halo, slot) = if !placed {
+                (SceneColor::TouchDim.color(), false, None)
+            } else if let Some(&(slot, claimed)) = bound.get(index) {
+                let churn = s
+                    .metrics
+                    .slot_churn
+                    .get(&TouchPointSlot::new(slot))
+                    .map(|ids| ids.as_u32())
+                    .unwrap_or(0);
+                if claimed || churn > 1 {
+                    (SceneColor::TouchUnstable.color(), true, Some(slot))
+                } else {
+                    (SceneColor::TouchStable.color(), false, Some(slot))
+                }
+            } else {
+                (SceneColor::Error.color(), false, None)
+            };
+            let mut dot = StatusDot::new(
+                Circle::new(Vec2::<Pixels>::new(center_x, center_y), PIN_DOT_RADIUS),
+                color,
+            );
+            if halo {
+                dot = dot.with_halo(color.with_alpha(0.3));
+            }
+            let _ = target.draw_status_dot(dot);
+            if let Some(slot) = slot {
+                let label = slot.to_string();
+                let text_color = SceneColor::CoordText.color();
+                cr.set_source_rgba(text_color.r, text_color.g, text_color.b, text_color.a);
+                cr.set_font_size(8.0);
+                if let Ok(extent) = cr.text_extents(&label) {
+                    cr.move_to(center_x - extent.width() / 2.0, PIN_TEXT_BASELINE);
+                    let _ = cr.show_text(&label);
+                }
+            }
+        }
+    });
+    area
 }
