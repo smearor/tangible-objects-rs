@@ -2,10 +2,10 @@
 //! and a live frame rate as a movable card on the `FloatingBoard`
 //! (GUI.md §3's "Diagnostics" card).
 
+use std::cell::Cell;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
-use std::time::Instant;
 
 use gtk4::Align;
 use gtk4::Box as GtkBox;
@@ -15,6 +15,7 @@ use gtk4::Orientation;
 use gtk4::glib::ControlFlow;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
+use smearor_commons_timing::FrameMeter;
 
 use crate::language_loader;
 use crate::shared_state::SharedState;
@@ -38,7 +39,10 @@ pub fn create_metrics_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     let tangibles_value = add_row(&grid, 7, &fl!(language_loader(), "metric-tangibles"));
 
     let state_tick = state.clone();
-    let mut last_sample: Option<(u64, Instant)> = None;
+    let meter = FrameMeter::new();
+    // The engine owns the frame counter - the meter only sees the
+    // per-tick delta (`sample()` rates against its own clock).
+    let last_frames = Cell::new(0u64);
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
@@ -46,13 +50,10 @@ pub fn create_metrics_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         };
         let metrics = &s.metrics;
         let frames = metrics.frames.as_u64();
+        meter.record_frames(frames.saturating_sub(last_frames.replace(frames)));
         frames_value.set_label(&frames.to_string());
-        let now = Instant::now();
-        fps_value.set_label(&match last_sample.replace((frames, now)) {
-            Some((prev_frames, prev_at)) => {
-                let elapsed = now.duration_since(prev_at).as_secs_f64();
-                format!("{:.1}", (frames - prev_frames) as f64 / elapsed.max(1e-6))
-            }
+        fps_value.set_label(&match meter.sample() {
+            Some(rate) => format!("{:.1}", rate.as_f64()),
             None => "–".to_string(),
         });
         contacts_value.set_label(&metrics.contacts.as_u32().to_string());

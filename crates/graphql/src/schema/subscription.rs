@@ -28,7 +28,6 @@ impl SubscriptionRoot {
     /// lag into `LAGGED` events, then run the server-side filter
     /// (kind + ids + `TOUCH_POINTS_UPDATED` throttle).
     fn stream(handle: &EngineHandle, filter: EventFilter) -> impl Stream<Item = TangibleEvent> {
-        let mut filter = filter;
         BroadcastStream::new(handle.subscribe())
             .filter_map(|result| match result {
                 Ok(event) => Some(TangibleEvent::from(&event)),

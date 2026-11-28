@@ -1,7 +1,7 @@
 use std::collections::HashSet;
-use std::time::Duration;
-use std::time::Instant;
 
+use smearor_commons_timing::FrameLimiter;
+use smearor_commons_timing::FrameRate;
 use tangible_objects_model::FieldSetName;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::TangibleSetId;
@@ -29,10 +29,8 @@ pub(crate) struct EventFilter {
     /// Optional narrow: only events about this field set pass
     /// (`FIELD_*` kinds).
     field_set: Option<FieldSetName>,
-    /// Minimum interval between emitted `TOUCH_POINTS_UPDATED` events.
-    touch_interval: Option<Duration>,
-    /// When the last `TOUCH_POINTS_UPDATED` passed the throttle.
-    last_touch_emit: Option<Instant>,
+    /// The rate-cap gate throttling `TOUCH_POINTS_UPDATED` emits.
+    touch_limiter: FrameLimiter,
 }
 
 impl EventFilter {
@@ -51,17 +49,16 @@ impl EventFilter {
             pattern_id,
             set_id,
             field_set,
-            touch_interval: Some(Duration::from_millis(
-                1000 / u64::from(max_hz.unwrap_or(DEFAULT_MAX_HZ).max(1)),
-            )),
-            last_touch_emit: None,
+            touch_limiter: FrameLimiter::new(FrameRate::new(f64::from(
+                max_hz.unwrap_or(DEFAULT_MAX_HZ).max(1),
+            ))),
         }
     }
 
     /// Whether `event` passes the kind, id and throttle checks. `LAGGED`
     /// control events always pass - they must reach the client regardless
     /// of the requested kinds.
-    pub(crate) fn accepts(&mut self, event: &TangibleEvent) -> bool {
+    pub(crate) fn accepts(&self, event: &TangibleEvent) -> bool {
         if event.kind == EventKind::Lagged {
             return true;
         }
@@ -86,17 +83,8 @@ impl EventFilter {
         {
             return false;
         }
-        if event.kind == EventKind::TouchPointsUpdated
-            && let Some(interval) = self.touch_interval
-        {
-            let now = Instant::now();
-            if self
-                .last_touch_emit
-                .is_some_and(|last| now.duration_since(last) < interval)
-            {
-                return false;
-            }
-            self.last_touch_emit = Some(now);
+        if event.kind == EventKind::TouchPointsUpdated && !self.touch_limiter.acquire() {
+            return false;
         }
         true
     }
@@ -136,7 +124,7 @@ mod tests {
 
     #[test]
     fn only_requested_kinds_pass() {
-        let mut filter = EventFilter::new(&[StreamEvent::TangibleAdded], None, None, None, None);
+        let filter = EventFilter::new(&[StreamEvent::TangibleAdded], None, None, None, None);
         assert!(filter.accepts(&event(EventKind::TangibleAdded)));
         assert!(!filter.accepts(&event(EventKind::TangibleMoved)));
         assert!(!filter.accepts(&event(EventKind::FieldPlaced)));
@@ -145,13 +133,13 @@ mod tests {
 
     #[test]
     fn lagged_always_passes() {
-        let mut filter = EventFilter::new(&[StreamEvent::TangibleAdded], None, None, None, None);
+        let filter = EventFilter::new(&[StreamEvent::TangibleAdded], None, None, None, None);
         assert!(filter.accepts(&event(EventKind::Lagged)));
     }
 
     #[test]
     fn pattern_id_narrows_tangible_events() {
-        let mut filter = EventFilter::new(
+        let filter = EventFilter::new(
             &[StreamEvent::TangibleAdded],
             Some(PatternId::new(5)),
             None,
@@ -179,7 +167,7 @@ mod tests {
 
     #[test]
     fn touch_updates_are_throttled() {
-        let mut filter = EventFilter::new(
+        let filter = EventFilter::new(
             &[StreamEvent::TouchPointsUpdated],
             None,
             None,
@@ -193,7 +181,7 @@ mod tests {
 
     #[test]
     fn field_set_name_narrows_field_events() {
-        let mut filter = EventFilter::new(
+        let filter = EventFilter::new(
             &[StreamEvent::FieldPlaced],
             None,
             None,

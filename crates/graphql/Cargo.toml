@@ -20,6 +20,7 @@ tangible-objects-engine.workspace = true
 tangible-objects-model = { workspace = true, features = ["async-graphql"] }
 smearor-commons-geometry.workspace = true
 smearor-commons-layout.workspace = true
+smearor-commons-timing.workspace = true
 tangible-objects-runtime = { workspace = true, features = ["async-graphql"] }
 tokio.workspace = true
 tokio-stream.workspace = true
