@@ -224,6 +224,25 @@ pub enum ControlCommand {
         /// Whether the zone suppresses contacts.
         enabled: bool,
     },
+    /// Resize a registered dead zone's suppression radius.
+    /// Session-scoped until [`Self::PersistDeadZones`] reconciles
+    /// the store files.
+    SetDeadZoneRadius {
+        /// Zone to resize.
+        name: DeadZoneName,
+        /// New suppression radius.
+        radius: Millimeters,
+    },
+    /// Rename a registered dead zone - the name is the zone's
+    /// identity, so this re-keys it in the live set. Session-scoped
+    /// until [`Self::PersistDeadZones`] reconciles the store files;
+    /// rejected on a name collision.
+    RenameDeadZone {
+        /// Zone to rename.
+        name: DeadZoneName,
+        /// Replacement identity.
+        new_name: DeadZoneName,
+    },
     /// Reconcile `dead_zones.d` with the live dead-zone set: writes a
     /// store file per registered zone and removes store entries whose
     /// zone is no longer registered - the dead-zones card's Save

@@ -112,8 +112,10 @@ const SATELLITE_SPREAD: f64 = std::f64::consts::PI / 6.0;
 struct SeatRow {
     /// The seat this row displays - the rebuild key.
     id: SeatId,
-    /// Seat name cell - dimmed while the marker is absent.
-    name: Label,
+    /// Seat name cell - editable (Enter or focus leave sends
+    /// `update_seat`); dimmed while the marker is absent, read-only
+    /// for foreign owners.
+    name: gtk4::Entry,
     /// Session owner cell.
     owner: Label,
     /// Marker profile name cell - the localized `seat-virtual`
@@ -285,7 +287,39 @@ pub fn create_seats_card(
                 grid.remove_row(1);
             }
             for (index, seat) in seats.iter().enumerate() {
-                let name = Label::new(None);
+                let seat_id = seat.id;
+                // Editable name cell - Enter or focus leave renames
+                // via `update_seat` (owner-gated like RemoveSeat).
+                let name = gtk4::Entry::new();
+                name.set_text(seat.name.as_str());
+                name.set_width_chars(12);
+                let state_rename = state_tick.clone();
+                let commit = Rc::new(move |entry: &gtk4::Entry| {
+                    let text = entry.text();
+                    let text = text.trim();
+                    if text.is_empty() {
+                        return;
+                    }
+                    let (command, _ignored) = ControlCommand::update_seat(
+                        seat_id,
+                        Owner::new(GUI_SEAT_OWNER),
+                        Some(SeatName::new(text)),
+                        None,
+                        None,
+                    );
+                    send_command(&state_rename, command);
+                });
+                {
+                    let commit = commit.clone();
+                    name.connect_activate(move |entry| commit(entry));
+                }
+                let focus = gtk4::EventControllerFocus::new();
+                {
+                    let commit = commit.clone();
+                    let name = name.clone();
+                    focus.connect_leave(move |_| commit(&name));
+                }
+                name.add_controller(focus);
                 let owner = Label::new(None);
                 let profile = Label::new(None);
                 let side = Label::new(None);
@@ -308,7 +342,6 @@ pub fn create_seats_card(
                         && !visibility.hidden.borrow().contains(&seat_key),
                 );
                 let remove = Button::from_icon_name("user-trash-symbolic");
-                let seat_id = seat.id;
                 {
                     let wanted_toggle = visibility.wanted.clone();
                     let hidden_toggle = visibility.hidden.clone();
@@ -380,22 +413,29 @@ pub fn create_seats_card(
                 })
         });
         for (seat, row) in seats.iter().zip(rows.iter()) {
-            row.name.set_label(seat.name.as_str());
+            // Rejected or reverted edits resync to the live name -
+            // only while unfocused so typing is never dropped.
+            if row.name.text() != seat.name.as_str() && !row.name.has_focus() {
+                row.name.set_text(seat.name.as_str());
+            }
+            // `update_seat` is owner-gated like RemoveSeat - foreign
+            // owners read instead of silently failing.
+            row.name.set_editable(seat.owner.as_str() == GUI_SEAT_OWNER);
             // Absent markers dim the whole row - mirrors the seat
             // overlay's alpha reduction while the marker is lifted.
             let absent = seat.state == SeatMarkerState::Absent;
-            for label in [
-                &row.name,
-                &row.owner,
-                &row.profile,
-                &row.side,
-                &row.fraction,
-                &row.rotation,
+            for cell in [
+                row.name.upcast_ref::<gtk4::Widget>(),
+                row.owner.upcast_ref::<gtk4::Widget>(),
+                row.profile.upcast_ref::<gtk4::Widget>(),
+                row.side.upcast_ref::<gtk4::Widget>(),
+                row.fraction.upcast_ref::<gtk4::Widget>(),
+                row.rotation.upcast_ref::<gtk4::Widget>(),
             ] {
                 if absent {
-                    label.add_css_class("dim-label");
+                    cell.add_css_class("dim-label");
                 } else {
-                    label.remove_css_class("dim-label");
+                    cell.remove_css_class("dim-label");
                 }
             }
             row.owner.set_label(seat.owner.as_str());

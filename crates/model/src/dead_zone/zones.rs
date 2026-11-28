@@ -41,6 +41,41 @@ impl DeadZones {
         self.0.len() != len
     }
 
+    /// Renames the zone `name` to `new_name` - the name is the zone's
+    /// identity, so this re-keys it. `Err(DuplicateDeadZone)` on
+    /// collision, `Ok(false)` when `name` does not exist or already
+    /// equals `new_name`.
+    pub fn rename(
+        &mut self,
+        name: &DeadZoneName,
+        new_name: DeadZoneName,
+    ) -> Result<bool, RegistrationError> {
+        if *name == new_name {
+            return Ok(false);
+        }
+        if self.0.iter().any(|zone| zone.name == new_name) {
+            return Err(RegistrationError::DuplicateDeadZone(new_name));
+        }
+        match self.0.iter_mut().find(|zone| zone.name == *name) {
+            Some(zone) => {
+                zone.name = new_name;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    /// Resizes the zone by name; `true` when it exists.
+    pub fn set_radius(&mut self, name: &DeadZoneName, radius: Millimeters) -> bool {
+        match self.0.iter_mut().find(|zone| zone.name == *name) {
+            Some(zone) => {
+                zone.radius = radius;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Enables or disables the zone by name; `true` when it exists.
     /// A disabled zone stays registered but suppresses nothing.
     pub fn set_enabled(&mut self, name: &DeadZoneName, enabled: bool) -> bool {

@@ -381,6 +381,34 @@ pub(crate) fn apply_registration(
                 warn!(%name, "dead zone not found");
             }
         }
+        ControlCommand::SetDeadZoneRadius { name, radius } => {
+            if engine.set_dead_zone_radius(&name, radius) {
+                runtime.set_dead_zones(engine.dead_zones().to_vec());
+                info!(%name, radius = radius.as_f64(), "dead zone resized");
+            } else {
+                warn!(%name, "dead zone not found");
+            }
+        }
+        ControlCommand::RenameDeadZone { name, new_name } => {
+            match engine.rename_dead_zone(&name, new_name.clone()) {
+                Ok(true) => {
+                    runtime.set_dead_zones(engine.dead_zones().to_vec());
+                    // The name is the zone's identity - consumers see
+                    // an unregister/register pair, like the mutation
+                    // itself.
+                    runtime.emit_lifecycle(LifecycleEvent::DeadZoneUnregistered {
+                        name: name.clone(),
+                    });
+                    runtime.emit_lifecycle(LifecycleEvent::DeadZoneRegistered {
+                        name: new_name.clone(),
+                        owner: engine.dead_zone_owner(&new_name),
+                    });
+                    info!(%name, %new_name, "dead zone renamed");
+                }
+                Ok(false) => warn!(%name, "dead zone not found"),
+                Err(error) => warn!(%name, %error, "dead zone rename rejected"),
+            }
+        }
         ControlCommand::PersistDeadZones => {
             let written = save_dead_zones(engine);
             info!(written, "dead zones persisted");

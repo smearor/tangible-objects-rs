@@ -30,6 +30,9 @@ use tangible_objects_model::Registration;
 use tangible_objects_runtime::ControlCommand;
 use tokio::sync::oneshot;
 
+use crate::dead_zone_ring::RADIUS_MAX_MM;
+use crate::dead_zone_ring::RADIUS_MIN_MM;
+use crate::dead_zone_ring::RADIUS_STEP_MM;
 use crate::dead_zone_ring::RingVisibility;
 use crate::language_loader;
 use crate::seats_card::crosshair_icon;
@@ -44,10 +47,19 @@ const DEAD_ZONE_RADIUS_MM: f64 = 20.0;
 struct DeadZoneRow {
     /// The zone this row displays.
     name: DeadZoneName,
+    /// Editable name cell - Enter or focus leave sends
+    /// `RenameDeadZone`; the sync only rewrites it unfocused so an
+    /// in-progress edit is never dropped.
+    name_entry: gtk4::Entry,
     /// Surface position cell.
     position: Label,
-    /// Suppression radius cell.
-    radius: Label,
+    /// Suppression radius cell - a spin over the adjust bounds,
+    /// sending `SetDeadZoneRadius`.
+    radius: gtk4::SpinButton,
+    /// `value-changed` handler - blocked during sync writes.
+    radius_signal: SignalHandlerId,
+    /// User spin awaiting engine confirmation (500 ms window).
+    radius_pending: Rc<Cell<Option<(f64, Instant)>>>,
     /// Hit indicator - a touch currently inside the zone.
     hit: Label,
     /// Multitouch slot of the contact inside the zone.
@@ -172,12 +184,75 @@ pub fn create_dead_zones_card(
                 empty_shown.set(true);
             } else {
                 for (row_index, name) in names.iter().enumerate() {
-                    let name_label = Label::new(Some(name.as_str()));
-                    name_label.set_halign(Align::Start);
+                    // Editable name cell - commits on Enter or focus
+                    // leave via `RenameDeadZone` (session-scoped until
+                    // Save persists). The ring-visibility key rides
+                    // along so an open ring survives the rename.
+                    let name_entry = gtk4::Entry::new();
+                    name_entry.set_text(name.as_str());
+                    name_entry.set_halign(Align::Start);
+                    name_entry.set_width_chars(14);
+                    let zone_name = (*name).clone();
+                    let state_rename = state_tick.clone();
+                    let wanted_rename = visibility.wanted.clone();
+                    let hidden_rename = visibility.hidden.clone();
+                    let commit = Rc::new(move |entry: &gtk4::Entry| {
+                        let new_name = entry.text().trim().to_string();
+                        if new_name.is_empty() || new_name == zone_name.as_str() {
+                            return;
+                        }
+                        for set in [&wanted_rename, &hidden_rename] {
+                            let mut set = set.borrow_mut();
+                            if set.remove(zone_name.as_str()) {
+                                set.insert(new_name.clone());
+                            }
+                        }
+                        send_command(
+                            &state_rename,
+                            ControlCommand::RenameDeadZone {
+                                name: zone_name.clone(),
+                                new_name: DeadZoneName::new(new_name),
+                            },
+                        );
+                    });
+                    {
+                        let commit = commit.clone();
+                        name_entry.connect_activate(move |entry| commit(entry));
+                    }
+                    let focus = gtk4::EventControllerFocus::new();
+                    {
+                        let commit = commit.clone();
+                        let name_entry = name_entry.clone();
+                        focus.connect_leave(move |_| commit(&name_entry));
+                    }
+                    name_entry.add_controller(focus);
                     let position = Label::new(Some("–"));
                     position.set_halign(Align::Start);
-                    let radius = Label::new(Some("–"));
+                    // The radius is the row's only numeric control -
+                    // a spin over the ring's adjust bounds; each
+                    // value change sends `SetDeadZoneRadius`.
+                    let radius =
+                        gtk4::SpinButton::with_range(RADIUS_MIN_MM, RADIUS_MAX_MM, RADIUS_STEP_MM);
+                    radius.set_digits(0);
                     radius.set_halign(Align::Start);
+                    radius.set_tooltip_text(Some(&fl!(language_loader(), "dead-zone-radius-tip")));
+                    let zone_name = (*name).clone();
+                    let state_radius = state_tick.clone();
+                    let radius_pending = Rc::new(Cell::new(None));
+                    let radius_signal = {
+                        let radius_pending = radius_pending.clone();
+                        radius.connect_value_changed(move |spin| {
+                            let value = spin.value();
+                            radius_pending.set(Some((value, Instant::now())));
+                            send_command(
+                                &state_radius,
+                                ControlCommand::SetDeadZoneRadius {
+                                    name: zone_name.clone(),
+                                    radius: Millimeters::new(value),
+                                },
+                            );
+                        })
+                    };
                     let hit = Label::new(Some(""));
                     hit.set_halign(Align::Start);
                     let slot = Label::new(Some(""));
@@ -236,7 +311,7 @@ pub fn create_dead_zones_card(
                         );
                     });
                     let grid_row = (row_index + 1) as i32;
-                    grid_tick.attach(&name_label, 0, grid_row, 1, 1);
+                    grid_tick.attach(&name_entry, 0, grid_row, 1, 1);
                     grid_tick.attach(&position, 1, grid_row, 1, 1);
                     grid_tick.attach(&radius, 2, grid_row, 1, 1);
                     grid_tick.attach(&hit, 3, grid_row, 1, 1);
@@ -247,6 +322,7 @@ pub fn create_dead_zones_card(
                     grid_tick.attach(&remove, 8, grid_row, 1, 1);
                     rows.push(DeadZoneRow {
                         name: (*name).clone(),
+                        name_entry,
                         position,
                         radius,
                         hit,
@@ -255,16 +331,38 @@ pub fn create_dead_zones_card(
                         enabled,
                         enabled_signal,
                         enabled_pending,
+                        radius_signal,
+                        radius_pending,
                         positioning: position_toggle,
                     });
                 }
             }
         }
         for (row, zone) in rows.iter().zip(s.dead_zones.iter()) {
+            // Rejected or reverted edits resync to the live name -
+            // only while unfocused so typing is never dropped.
+            if row.name_entry.text() != zone.name.as_str() && !row.name_entry.has_focus() {
+                row.name_entry.set_text(zone.name.as_str());
+            }
             row.position
                 .set_label(&format!("{:.0},{:.0} mm", zone.center.x, zone.center.y));
-            row.radius
-                .set_label(&format!("{:.0} mm", zone.radius.as_f64()));
+            // Radius sync mirrors the enabled-switch window: skip
+            // writes while a user spin waits for confirmation, block
+            // the handler around real syncs so they don't echo a
+            // `SetDeadZoneRadius` back.
+            let confirmed = match row.radius_pending.get() {
+                Some((requested, _)) if (requested - zone.radius.as_f64()).abs() < 0.01 => true,
+                Some((_, at)) if at.elapsed() < Duration::from_millis(500) => false,
+                _ => true,
+            };
+            if confirmed {
+                row.radius_pending.set(None);
+                if (row.radius.value() - zone.radius.as_f64()).abs() > 0.01 {
+                    row.radius.block_signal(&row.radius_signal);
+                    row.radius.set_value(zone.radius.as_f64());
+                    row.radius.unblock_signal(&row.radius_signal);
+                }
+            }
             // Disabled zones filter nothing - a contact inside one
             // is a normal touch, not a suppressed-zone hit.
             let hits: Vec<_> = if zone.enabled {

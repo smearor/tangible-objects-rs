@@ -767,6 +767,28 @@ impl Engine {
         self.dead_zones.unregister(name)
     }
 
+    /// Renames a dead zone - the name is the zone's identity, so the
+    /// registry and its owner record re-key together. Propagates the
+    /// `DuplicateDeadZone` rejection; `Ok(false)` when `name` does
+    /// not exist or already equals `new_name`.
+    pub fn rename_dead_zone(
+        &mut self,
+        name: &DeadZoneName,
+        new_name: DeadZoneName,
+    ) -> Result<bool, RegistrationError> {
+        let renamed = self.dead_zones.rename(name, new_name.clone())?;
+        if renamed && let Some(owner) = self.dead_zone_owners.remove(name) {
+            self.dead_zone_owners.insert(new_name, owner);
+        }
+        Ok(renamed)
+    }
+
+    /// Resizes a dead zone's suppression radius by name. Returns
+    /// `true` when the zone exists.
+    pub fn set_dead_zone_radius(&mut self, name: &DeadZoneName, radius: Millimeters) -> bool {
+        self.dead_zones.set_radius(name, radius)
+    }
+
     /// Enables or pauses a dead zone's suppression by name - the zone
     /// stays registered (and persists) but filters nothing while
     /// disabled. Returns `true` when the zone exists.
@@ -777,6 +799,11 @@ impl Engine {
     /// All active dead zones (startup set plus dynamically registered).
     pub fn dead_zones(&self) -> &[DeadZone] {
         &self.dead_zones
+    }
+
+    /// The owner a dead zone was registered with (`None` = unowned).
+    pub fn dead_zone_owner(&self, name: &DeadZoneName) -> Option<Owner> {
+        self.dead_zone_owners.get(name).cloned().flatten()
     }
 
     /// Applies the ingest filters (edge margin, dead zones) to a touch

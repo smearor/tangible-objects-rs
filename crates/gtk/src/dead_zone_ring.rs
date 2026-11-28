@@ -1,10 +1,13 @@
 //! Dead-zone ring menus - one `CardShape::Annulus` card per dead
 //! zone, centered on the zone with its hole tracing the zone's
 //! suppression radius. The ring band carries the zone's info (name,
-//! radius) and two wedge actions (`Remove`, `Save`); a Close
-//! satellite orbits the ring (Hide - the row toggle re-opens it).
-//! Picks inside the hole fall through the card's silhouette to the
-//! tabletop, so the zone itself stays touch-transparent.
+//! radius), two wedge actions (`Remove`, `Save`) and two anchored
+//! orbit satellites adjusting the radius in `RADIUS_STEP_MM` steps;
+//! a Close satellite completes the orbit (Hide - the row toggle
+//! re-opens it). A contact inside the enabled zone floods the band
+//! red - the live hit indicator. Picks inside the hole fall through
+//! the card's silhouette to the tabletop, so the zone itself stays
+//! touch-transparent.
 //!
 //! The ring is display chrome, not a movable card: it is pinned to
 //! the zone position every sync tick (`draggable: false`), so it
@@ -28,18 +31,30 @@ use floating_board::CardConfig;
 use floating_board::CardContent;
 use floating_board::CardId;
 use floating_board::CardPosition;
+use floating_board::CardSatellites;
 use floating_board::CardShape;
 use floating_board::ChromeElement;
 use floating_board::ChromeSlot;
 use floating_board::FloatingBoard;
+use floating_board::RadialConfig;
+use floating_board::SatelliteConfig;
+use floating_board::SatelliteDistribution;
+use floating_board::SatelliteLayout;
+use floating_board::SatelliteRotationMode;
+use gtk4::Align;
+use gtk4::Button;
 use gtk4::DrawingArea;
 use gtk4::EventControllerMotion;
 use gtk4::GestureClick;
+use gtk4::Image;
 use gtk4::glib::ControlFlow;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rotation;
+use smearor_commons_geometry::RotationRad;
 use smearor_commons_geometry::Vec2;
 use std::cell::Cell;
 use std::cell::RefCell;
@@ -50,6 +65,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
 use tangible_objects_model::DeadZone;
+use tangible_objects_model::DeadZoneName;
 use tangible_objects_runtime::ControlCommand;
 
 /// Gap between the zone's suppression radius and the ring's inner
@@ -66,6 +82,20 @@ pub(crate) const RING_ID_PREFIX: &str = "dead-zone-ring-";
 /// position before it is re-pinned (px). Positions below this stay
 /// untouched so a stable zone does not re-notify every tick.
 const POSITION_DRIFT: f64 = 0.5;
+
+/// Radius adjust step the ring satellites and the roster's radius
+/// spin apply per click (mm).
+pub(crate) const RADIUS_STEP_MM: f64 = 5.0;
+/// Smallest adjustable suppression radius (mm).
+pub(crate) const RADIUS_MIN_MM: f64 = 5.0;
+/// Largest adjustable suppression radius (mm).
+pub(crate) const RADIUS_MAX_MM: f64 = 500.0;
+/// Card-local orbit angle the radius satellites cluster around -
+/// the ring is not rotatable, so the anchors stay screen-fixed at
+/// the ring's top.
+const SATELLITE_TOP: f64 = -std::f64::consts::FRAC_PI_2;
+/// Orbit spread between the two radius satellites (rad).
+const SATELLITE_SPREAD: f64 = std::f64::consts::PI / 6.0;
 
 /// Which ring wedge the pointer is over.
 #[derive(Clone, Copy, PartialEq)]
@@ -99,6 +129,9 @@ pub(crate) struct RingVisibility {
 struct RingGeometry {
     /// Screen position of the zone center the ring shares.
     center: Vec2<Pixels>,
+    /// The ring's `Cover` face - queued every visible tick so the
+    /// live hit indicator repaints.
+    face: DrawingArea,
     /// Outer diameter of the ring = the card's bounding square.
     outer_diameter: f64,
     /// Whether the zone suppressed contacts when the ring was built
@@ -191,7 +224,7 @@ pub fn spawn_dead_zone_rings(
                     let was_visible = existing.was_visible;
                     remove_ring(&board_tick, &name);
                     rings.remove(&name);
-                    add_ring(
+                    let face = add_ring(
                         &board_tick,
                         &state_tick,
                         zone,
@@ -204,6 +237,7 @@ pub fn spawn_dead_zone_rings(
                         name.clone(),
                         RingGeometry {
                             center,
+                            face,
                             outer_diameter,
                             enabled: zone.enabled,
                             was_visible,
@@ -211,7 +245,7 @@ pub fn spawn_dead_zone_rings(
                     );
                 }
                 None => {
-                    add_ring(
+                    let face = add_ring(
                         &board_tick,
                         &state_tick,
                         zone,
@@ -224,6 +258,7 @@ pub fn spawn_dead_zone_rings(
                         name.clone(),
                         RingGeometry {
                             center,
+                            face,
                             outer_diameter,
                             enabled: zone.enabled,
                             was_visible: desired,
@@ -253,6 +288,9 @@ pub fn spawn_dead_zone_rings(
                     let _ = board_tick.set_card_visible(&card.id(), desired);
                 }
                 ring.was_visible = board_tick.is_card_visible(&card.id()).unwrap_or(false);
+                // The hit indicator reads the live touch state -
+                // repaint every tick.
+                ring.face.queue_draw();
             }
         }
         ControlFlow::Continue
@@ -283,10 +321,24 @@ fn add_ring(
     zone_radius: f64,
     outer_diameter: f64,
     visible: bool,
-) {
+) -> DrawingArea {
     let hole_ratio = Fraction::new((zone_radius + RING_GAP) / (outer_diameter / 2.0));
     let hover: Rc<Cell<Option<RingItem>>> = Rc::new(Cell::new(None));
-    let face = build_ring_face(zone, zone_radius, outer_diameter, hover.clone());
+    let face = build_ring_face(zone, state, zone_radius, outer_diameter, hover.clone());
+    // Radius adjust satellites pinned at the ring's top - the ring
+    // is not rotatable, so the anchors stay screen-fixed. The Close
+    // chrome satellite is unanchored and lands in an `Anchored`
+    // distribution's remaining gap.
+    let radius_minus = radius_button(
+        &fl!(language_loader(), "dead-zone-radius-minus"),
+        "list-remove-symbolic",
+    );
+    wire_radius_button(&radius_minus, state, &zone.name, -RADIUS_STEP_MM);
+    let radius_plus = radius_button(
+        &fl!(language_loader(), "dead-zone-radius-plus"),
+        "list-add-symbolic",
+    );
+    wire_radius_button(&radius_plus, state, &zone.name, RADIUS_STEP_MM);
     let id = ring_id(zone.name.as_str());
     let _ = board.add_card_with_id(
         id.clone(),
@@ -316,6 +368,24 @@ fn add_ring(
             // The only chrome: a Close button orbiting the ring as a
             // satellite (headerless cards have no bar to mount it in).
             chrome: Some(vec![ChromeSlot::satellite(ChromeElement::Close)]),
+            satellites: Some(CardSatellites {
+                layout: SatelliteLayout::Radial(RadialConfig {
+                    distribution: SatelliteDistribution::Anchored,
+                    ..Default::default()
+                }),
+                rotation_mode: SatelliteRotationMode::KeepCardAngle,
+                satellites: vec![
+                    SatelliteConfig::custom("radius-minus", radius_minus.upcast::<gtk4::Widget>())
+                        .with_anchor(Rotation::Free(RotationRad::new(
+                            SATELLITE_TOP - SATELLITE_SPREAD,
+                        ))),
+                    SatelliteConfig::custom("radius-plus", radius_plus.upcast::<gtk4::Widget>())
+                        .with_anchor(Rotation::Free(RotationRad::new(
+                            SATELLITE_TOP + SATELLITE_SPREAD,
+                        ))),
+                ],
+                ..Default::default()
+            }),
             ..Default::default()
         },
     );
@@ -326,7 +396,7 @@ fn add_ring(
     // its silhouette - picks in the hole target nothing and fall
     // through to the tabletop.
     let Ok(card) = board.card(&id) else {
-        return;
+        return face;
     };
     let _ = board.set_card_visible(&id, visible);
     let card_widget = card.upcast_ref::<gtk4::Widget>().clone();
@@ -339,6 +409,7 @@ fn add_ring(
         hover,
         state,
     );
+    face
 }
 
 /// The ring face: a `Cover` `DrawingArea` painting the translucent
@@ -347,6 +418,7 @@ fn add_ring(
 /// disabled zone renders the whole ring dimmed.
 fn build_ring_face(
     zone: &DeadZone,
+    state: &Arc<Mutex<SharedState>>,
     zone_radius: f64,
     outer_diameter: f64,
     hover: Rc<Cell<Option<RingItem>>>,
@@ -367,14 +439,38 @@ fn build_ring_face(
     // zone can be managed while paused.
     let dim = if zone.enabled { 1.0 } else { 0.35 };
     let hover_draw = hover;
+    let state_draw = state.clone();
     face.set_draw_func(move |_area, cr, _width, _height| {
         let center = outer_diameter / 2.0;
+        // Live hit state: an unfiltered contact inside the enabled
+        // zone turns the whole band red (the old overlay's filled
+        // red circle, carried onto the ring card).
+        let hit = state_draw
+            .lock()
+            .map(|s| {
+                s.dead_zones
+                    .iter()
+                    .find(|z| z.name.as_str() == name)
+                    .is_some_and(|z| {
+                        z.enabled && s.unfiltered_touches.iter().any(|t| z.contains(&t.pos))
+                    })
+            })
+            .unwrap_or(false);
         // The band's base fill and rim: the same translucent recipe
-        // as `.badge-fab` - half-alpha fill, stronger rim.
+        // as `.badge-fab` - half-alpha fill, stronger rim. A hit
+        // floods the band red.
         ring(cr, center, inner_radius, outer_radius);
-        cr.set_source_rgba(0.16, 0.18, 0.22, 0.5 * dim);
+        if hit {
+            cr.set_source_rgba(0.85, 0.22, 0.22, 0.65 * dim);
+        } else {
+            cr.set_source_rgba(0.16, 0.18, 0.22, 0.5 * dim);
+        }
         let _ = cr.fill_preserve();
-        cr.set_source_rgba(0.92, 0.93, 0.96, 0.8 * dim);
+        if hit {
+            cr.set_source_rgba(0.95, 0.45, 0.45, 0.9 * dim);
+        } else {
+            cr.set_source_rgba(0.92, 0.93, 0.96, 0.8 * dim);
+        }
         cr.set_line_width(1.5);
         let _ = cr.stroke();
         // The action wedges: `Remove` centered on 0° (right), `Save`
@@ -568,4 +664,47 @@ fn wedge_item(dx: f64, dy: f64, inner_radius: f64, outer_radius: f64) -> Option<
     } else {
         None
     }
+}
+
+/// A ring satellite's round icon button.
+fn radius_button(tooltip: &str, icon_name: &str) -> Button {
+    let button = Button::new();
+    button.set_child(Some(&Image::from_icon_name(icon_name)));
+    button.add_css_class("round-button");
+    button.set_halign(Align::Center);
+    button.set_valign(Align::Center);
+    button.set_tooltip_text(Some(tooltip));
+    button
+}
+
+/// Arms a radius-step satellite: reads the live zone radius and sends
+/// `SetDeadZoneRadius` clamped to the adjust bounds. `try_lock` -
+/// a press landing inside the 100 ms tick's lock window drops like
+/// the other control handlers.
+fn wire_radius_button(
+    button: &Button,
+    state: &Arc<Mutex<SharedState>>,
+    name: &DeadZoneName,
+    delta: f64,
+) {
+    let name = name.clone();
+    let state_click = state.clone();
+    button.connect_clicked(move |_| {
+        let Ok(s) = state_click.try_lock() else {
+            return;
+        };
+        let Some(zone) = s.dead_zones.iter().find(|zone| zone.name == name) else {
+            return;
+        };
+        let radius =
+            Millimeters::new((zone.radius.as_f64() + delta).clamp(RADIUS_MIN_MM, RADIUS_MAX_MM));
+        if let Some(handle) = &s.command_handle {
+            handle
+                .try_send_command(ControlCommand::SetDeadZoneRadius {
+                    name: name.clone(),
+                    radius,
+                })
+                .ok();
+        }
+    });
 }
