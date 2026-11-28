@@ -158,13 +158,32 @@ pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
         None
     });
 
-    // Arrange: flows the visible cards into tidy rows (animated) -
-    // `None` selects all visible, non-sticky cards; a `DoesNotFit`
-    // report leaves the board untouched.
+    // Arrange: flows the visible cards into tidy rows (animated) - a
+    // `DoesNotFit` report leaves the board untouched. Position-anchored
+    // cards (dead-zone rings, seat positioning rings) are excluded: their
+    // spot derives from the domain object and the next sync tick would
+    // undo the arrangement anyway.
     let arrange = Button::with_label(&fl!(language_loader(), "menu-arrange"));
     let board_arrange = board.clone();
     arrange.connect_clicked(move |_| {
-        if let Err(error) = board_arrange.apply_layout(&arrange_strategy(), None, true) {
+        let ids: Vec<CardId> = board_arrange
+            .cards()
+            .iter()
+            .map(|card| card.id())
+            .filter(|id| {
+                // The `Some` path does not pre-filter by visibility
+                // (unlike `None`) - mirror it here so hidden cards
+                // keep their spot.
+                board_arrange.is_card_visible(id).unwrap_or(false)
+                    && !id
+                        .as_str()
+                        .starts_with(crate::dead_zone_ring::RING_ID_PREFIX)
+                    && !id
+                        .as_str()
+                        .starts_with(crate::seats_card::POSITIONING_ID_PREFIX)
+            })
+            .collect();
+        if let Err(error) = board_arrange.apply_layout(&arrange_strategy(), Some(&ids), true) {
             warn!(%error, "card arrangement does not fit");
         }
     });
