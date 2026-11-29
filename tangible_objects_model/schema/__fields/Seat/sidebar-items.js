@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["__typename","offset","side"]};
+window.SIDEBAR_ITEMS = {"struct":["__typename","anchor","offset"]};
