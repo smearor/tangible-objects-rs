@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use serde::Deserialize;
 use serde::Serialize;
+use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::Millimeters;
 
 use crate::ContactCount;
@@ -55,7 +56,7 @@ pub struct DeadZoneMetrics {
     /// Sum of observed contact offsets - with `contacts`,
     /// [`Self::mean_offset`] tells how central the ghost sits
     /// inside its zone.
-    pub offset_total: f64,
+    pub offset_total: Millimeters,
     /// Distinct tracking IDs observed inside the zone - the re-ID
     /// churn (`1` = one continuous contact lifetime; high = the
     /// kernel keeps re-registering the spot).
@@ -73,18 +74,17 @@ impl DeadZoneMetrics {
     /// Mean center→contact distance over all observed hits -
     /// `None` until the first hit.
     pub fn mean_offset(&self) -> Option<Millimeters> {
-        (self.contacts.as_u32() > 0)
-            .then(|| Millimeters::new(self.offset_total / f64::from(self.contacts.as_u32())))
+        (self.contacts.as_u32() > 0).then(|| self.offset_total / f64::from(self.contacts.as_u32()))
     }
 
-    /// Hit-frames as a share of the session's `frames` (`0.0` while
-    /// no frame ran): ≈1 = a permanent ghost, ≈0 = a zone that
+    /// Hit-frames as a share of the session's `frames` ([`Fraction::ZERO`]
+    /// while no frame ran): ≈1 = a permanent ghost, ≈0 = a zone that
     /// never fired - the releasability check.
-    pub fn hit_rate(&self, frames: FrameCount) -> f64 {
+    pub fn hit_rate(&self, frames: FrameCount) -> Fraction {
         if frames.as_u64() == 0 {
-            return 0.0;
+            return Fraction::ZERO;
         }
-        self.hit_frames.as_u64() as f64 / frames.as_u64() as f64
+        Fraction::new(self.hit_frames.as_u64() as f64 / frames.as_u64() as f64)
     }
 
     /// Folds one observed contact into the contact-level counters.
@@ -94,7 +94,7 @@ impl DeadZoneMetrics {
             self.suppressed += ContactCount::from(1u32);
         }
         self.max_offset = self.max_offset.max(hit.offset);
-        self.offset_total += hit.offset.as_f64();
+        self.offset_total = self.offset_total + hit.offset;
         self.tracking_ids.insert(hit.contact.tracking_id);
         self.id_churn = ContactCount::from(self.tracking_ids.len());
     }
@@ -135,6 +135,7 @@ mod tests {
     use crate::TouchPoint;
     use crate::TouchPointSlot;
     use crate::TrackingId;
+    use smearor_commons_geometry::Fraction;
     use smearor_commons_geometry::Millimeters;
     use smearor_commons_geometry::Vec2;
 
@@ -174,7 +175,7 @@ mod tests {
         assert_eq!(metrics.max_offset.as_f64(), 8.0);
         assert_eq!(metrics.mean_offset().map(|m| m.as_f64()), Some(16.0 / 3.0));
         assert_eq!(metrics.id_churn.as_u32(), 2);
-        assert_eq!(metrics.hit_rate(FrameCount::new(4)), 0.75);
+        assert_eq!(metrics.hit_rate(FrameCount::new(4)), Fraction::new(0.75));
     }
 
     /// Empty metrics report no offset and a zero hit rate.
@@ -182,7 +183,7 @@ mod tests {
     fn empty_metrics_report_defaults() {
         let metrics = DeadZoneMetrics::default();
         assert_eq!(metrics.mean_offset(), None);
-        assert_eq!(metrics.hit_rate(FrameCount::new(0)), 0.0);
-        assert_eq!(metrics.hit_rate(FrameCount::new(10)), 0.0);
+        assert_eq!(metrics.hit_rate(FrameCount::new(0)), Fraction::ZERO);
+        assert_eq!(metrics.hit_rate(FrameCount::new(10)), Fraction::ZERO);
     }
 }

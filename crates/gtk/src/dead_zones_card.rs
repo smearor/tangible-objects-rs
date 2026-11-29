@@ -51,15 +51,15 @@ use crate::seats_card::crosshair_icon;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
 
-/// Suppression radius a GUI-created dead zone takes (mm).
-const DEAD_ZONE_RADIUS_MM: f64 = 20.0;
-/// Hit-dot strip extent and dot radius (px) - the live "a contact
+/// Suppression radius a GUI-created dead zone takes.
+const DEAD_ZONE_RADIUS: Millimeters = Millimeters::new(20.0);
+/// Hit-dot strip extent and dot radius - the live "a contact
 /// sits inside this zone" indicator.
-const HIT_DOT_PITCH: i32 = 16;
-const HIT_DOT_RADIUS: f64 = 5.0;
-/// Stats-meter strip extent (px) - the per-row hit-rate cell.
-const STATS_METER_WIDTH: i32 = 56;
-const STATS_METER_HEIGHT: i32 = 14;
+const HIT_DOT_PITCH: Pixels<i32> = Pixels::new(16);
+const HIT_DOT_RADIUS: Pixels = Pixels::new(5.0);
+/// Stats-meter strip extent - the per-row hit-rate cell.
+const STATS_METER_WIDTH: Pixels<i32> = Pixels::new(56);
+const STATS_METER_HEIGHT: Pixels<i32> = Pixels::new(14);
 /// Fixed char width of the Ø/max offset cells.
 const STATS_OFFSET_CHARS: i32 = 5;
 /// Fixed char width of the tracking-id cell.
@@ -169,7 +169,7 @@ pub fn create_dead_zones_card(
             DeadZone::new(
                 DeadZoneName::new(s.next_zone_name()),
                 touch.pos,
-                Millimeters::new(DEAD_ZONE_RADIUS_MM),
+                DEAD_ZONE_RADIUS,
             )
         };
         let (reply, _ignored) = oneshot::channel();
@@ -301,12 +301,12 @@ pub fn create_dead_zones_card(
                                 .metrics
                                 .dead_zones
                                 .get(&zone_name)
-                                .map(|metric| metric.hit_rate(s.metrics.frames))
+                                .map(|metric| metric.hit_rate(s.metrics.frames).as_f64())
                                 .unwrap_or(0.0);
                             (rate, SceneColor::Error.color())
                         },
-                        STATS_METER_WIDTH,
-                        STATS_METER_HEIGHT,
+                        STATS_METER_WIDTH.as_raw(),
+                        STATS_METER_HEIGHT.as_raw(),
                     );
                     let stats_mean = Label::new(Some("–"));
                     stats_mean.set_halign(Align::Start);
@@ -608,8 +608,8 @@ fn alternating_partner(s: &SharedState, zone: &DeadZone) -> Option<DeadZoneName>
 /// the roster-cell equivalent of the ring's red band flood.
 fn hit_dot_area(active: Rc<Cell<bool>>) -> DrawingArea {
     let area = DrawingArea::new();
-    area.set_content_width(HIT_DOT_PITCH);
-    area.set_content_height(HIT_DOT_PITCH);
+    area.set_content_width(HIT_DOT_PITCH.as_raw());
+    area.set_content_height(HIT_DOT_PITCH.as_raw());
     area.set_draw_func(move |_area, cr, width, height| {
         if !active.get() {
             return;
@@ -619,7 +619,7 @@ fn hit_dot_area(active: Rc<Cell<bool>>) -> DrawingArea {
             StatusDot::new(
                 Circle::new(
                     Vec2::<Pixels>::new(f64::from(width) / 2.0, f64::from(height) / 2.0),
-                    HIT_DOT_RADIUS,
+                    HIT_DOT_RADIUS.as_f64(),
                 ),
                 SceneColor::Error.color(),
             )
