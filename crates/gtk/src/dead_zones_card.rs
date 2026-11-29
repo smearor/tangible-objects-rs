@@ -1,5 +1,5 @@
 //! The dead-zones card - registered dead-zone points (name, position,
-//! radius, session stats, active hit, enabled switch, remove
+//! radius, session stats, active hit, enabled toggle, remove
 //! button) plus an `Add`
 //! button that registers a zone at the single active touch point.
 
@@ -18,7 +18,6 @@ use gtk4::DrawingArea;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
-use gtk4::Switch;
 use gtk4::ToggleButton;
 use gtk4::glib::ControlFlow;
 use gtk4::glib::SignalHandlerId;
@@ -100,8 +99,8 @@ struct DeadZoneRow {
     /// Tracking id of the contact inside the zone.
     id: Label,
     /// Suppression toggle - sends `SetDeadZoneEnabled` on user flips.
-    enabled: Switch,
-    /// `state-set` handler - blocked during sync writes.
+    enabled: ToggleButton,
+    /// `toggled` handler - blocked during sync writes.
     enabled_signal: SignalHandlerId,
     /// User flip awaiting engine confirmation (500 ms window).
     enabled_pending: Rc<Cell<Option<(bool, Instant)>>>,
@@ -322,14 +321,16 @@ pub fn create_dead_zones_card(
                     id.set_halign(Align::Start);
                     id.set_width_chars(ID_CHARS);
                     id.set_ellipsize(EllipsizeMode::End);
-                    let enabled = Switch::new();
+                    let enabled = ToggleButton::new();
+                    enabled.set_icon_name("object-select-symbolic");
                     enabled.set_halign(Align::Start);
                     let zone_name = (*name).clone();
                     let state_enabled = state_tick.clone();
                     let enabled_pending = Rc::new(Cell::new(None));
                     let enabled_signal = {
                         let enabled_pending = enabled_pending.clone();
-                        enabled.connect_state_set(move |_, active| {
+                        enabled.connect_toggled(move |button| {
+                            let active = button.is_active();
                             enabled_pending.set(Some((active, Instant::now())));
                             send_command(
                                 &state_enabled,
@@ -338,7 +339,6 @@ pub fn create_dead_zones_card(
                                     enabled: active,
                                 },
                             );
-                            gtk4::glib::Propagation::Proceed
                         })
                     };
                     let position_toggle = ToggleButton::new();
@@ -518,10 +518,10 @@ pub fn create_dead_zones_card(
                     .collect::<Vec<_>>()
                     .join(","),
             );
-            // Switch sync: skip writes while a user flip waits for
+            // Toggle sync: skip writes while a user flip waits for
             // engine confirmation (~500 ms); a sync write inside the
-            // toggle window would eat the `state-set` before the
-            // command ever sends. Block the handler around real
+            // toggle window would re-fire the `toggled` echo before
+            // the command ever sends. Block the handler around real
             // syncs so they don't fire a command back.
             let confirmed = match row.enabled_pending.get() {
                 Some((requested, _)) if requested == zone.enabled => true,

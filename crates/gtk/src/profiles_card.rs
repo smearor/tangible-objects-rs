@@ -20,7 +20,7 @@ use gtk4::DrawingArea;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
-use gtk4::Switch;
+use gtk4::ToggleButton;
 use gtk4::glib::ControlFlow;
 use gtk4::glib::SignalHandlerId;
 use gtk4::pango::EllipsizeMode;
@@ -61,15 +61,15 @@ struct ProfileRow {
     pins: DrawingArea,
     /// Registering application cell.
     owner: Label,
-    /// Enable switch - sends `SetProfileEnabled`.
-    enabled: Switch,
-    /// `state-set` connection - the sync blocks it while writing
-    /// the switch so `set_active` cannot echo `SetProfileEnabled`
-    /// back to the device loop.
+    /// Enable toggle - sends `SetProfileEnabled`.
+    enabled: ToggleButton,
+    /// `toggled` connection - the sync blocks it while writing the
+    /// button so `set_active` cannot echo `SetProfileEnabled` back to
+    /// the device loop.
     enabled_signal: SignalHandlerId,
     /// Toggle the user requested (`SetProfileEnabled` was sent) but
     /// `s.profiles` has not confirmed yet - the sync leaves the
-    /// switch alone while it pends so it cannot snap back.
+    /// button alone while it pends so it cannot snap back.
     enabled_pending: Rc<Cell<Option<(bool, Instant)>>>,
     /// Color preview + picker - sends `SetProfileColor`.
     color: gtk4::ColorDialogButton,
@@ -151,14 +151,16 @@ pub fn create_profiles_card(
                 let pins = pins_area(state_tick.clone(), profile.pattern_id, profile.num_points);
                 let owner = Label::new(None);
                 owner.set_halign(Align::Start);
-                let enabled = Switch::new();
+                let enabled = ToggleButton::new();
+                enabled.set_icon_name("object-select-symbolic");
                 enabled.set_halign(Align::Start);
                 let pattern_id = profile.pattern_id;
                 let state_enabled = state_tick.clone();
                 let enabled_pending = Rc::new(Cell::new(None));
                 let enabled_signal = {
                     let enabled_pending = enabled_pending.clone();
-                    enabled.connect_state_set(move |_, active| {
+                    enabled.connect_toggled(move |button| {
+                        let active = button.is_active();
                         enabled_pending.set(Some((active, Instant::now())));
                         send_command(
                             &state_enabled,
@@ -167,7 +169,6 @@ pub fn create_profiles_card(
                                 enabled: active,
                             },
                         );
-                        gtk4::glib::Propagation::Proceed
                     })
                 };
                 let color = ColorDialogButton::new(Some(ColorDialog::new()));
@@ -266,13 +267,11 @@ pub fn create_profiles_card(
                     .map(|owner| owner.as_str())
                     .unwrap_or("–"),
             );
-            // `set_active` emits `state-set` too and cancels an
-            // in-flight toggle animation even on an unchanged value
-            // (`gtk_switch_end_toggle_animation` runs before the
-            // value check) - a write inside the user's ~100 ms toggle
-            // window would eat the `state-set` before the command
-            // ever sends. Skip writes while a user toggle is
-            // unconfirmed and block the handler around real syncs.
+            // `set_active` emits `toggled` too - a write inside the
+            // user's ~100 ms toggle window would re-fire the command
+            // echo before the original ever confirmed. Skip writes
+            // while a user toggle is unconfirmed and block the
+            // handler around real syncs.
             let confirmed = match row.enabled_pending.get() {
                 Some((requested, _)) if requested == profile.enabled => true,
                 Some((_, at)) if at.elapsed() < Duration::from_millis(500) => false,
