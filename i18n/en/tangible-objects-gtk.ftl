@@ -125,6 +125,17 @@ dead-zone-radius = Radius
 dead-zone-radius-tip = Suppression radius (mm)
 dead-zone-radius-minus = Shrink dead zone
 dead-zone-radius-plus = Enlarge dead zone
+dead-zone-rate = Hit %
+dead-zone-mean = Ø mm
+dead-zone-max = max mm
+dead-zone-pos = Pos
+dead-zone-stats-tip =
+    {$hits} contacts · {$suppressed} suppressed
+    Ø {$mean} mm · max {$max} mm from center
+    since frame {$first} · last hit {$silence} frames ago
+    {$transitions} transitions · {$ids} tracking IDs
+    {$tracked} hit frames while tracking
+dead-zone-alternates = probably alternating with {$zone}
 dead-zone-hit = Hit
 dead-zone-remove = Remove
 dead-zone-add = Add

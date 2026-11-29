@@ -259,9 +259,20 @@ pub(crate) fn meter_area(
     state: Arc<Mutex<SharedState>>,
     read: impl Fn(&SharedState) -> (f64, Color<f64>) + 'static,
 ) -> DrawingArea {
+    meter_area_sized(state, read, METER_WIDTH, METER_HEIGHT)
+}
+
+/// [`meter_area`] with an explicit strip extent - roster cards run
+/// narrower meters than the metrics card's headline strips.
+pub(crate) fn meter_area_sized(
+    state: Arc<Mutex<SharedState>>,
+    read: impl Fn(&SharedState) -> (f64, Color<f64>) + 'static,
+    width: i32,
+    height: i32,
+) -> DrawingArea {
     let area = DrawingArea::new();
-    area.set_content_width(METER_WIDTH);
-    area.set_content_height(METER_HEIGHT);
+    area.set_content_width(width);
+    area.set_content_height(height);
     area.set_draw_func(move |_area, cr, width, height| {
         let Ok(s) = state.lock() else {
             return;

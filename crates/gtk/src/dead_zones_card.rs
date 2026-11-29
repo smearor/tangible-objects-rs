@@ -1,5 +1,6 @@
 //! The dead-zones card - registered dead-zone points (name, position,
-//! radius, active hit, enabled switch, remove button) plus an `Add`
+//! radius, session stats, active hit, enabled switch, remove
+//! button) plus an `Add`
 //! button that registers a zone at the single active touch point.
 
 use std::cell::Cell;
@@ -13,6 +14,7 @@ use std::time::Instant;
 use gtk4::Align;
 use gtk4::Box as GtkBox;
 use gtk4::Button;
+use gtk4::DrawingArea;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
@@ -20,9 +22,17 @@ use gtk4::Switch;
 use gtk4::ToggleButton;
 use gtk4::glib::ControlFlow;
 use gtk4::glib::SignalHandlerId;
+use gtk4::pango::EllipsizeMode;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
+use smearor_commons_drawing::CairoTarget;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::StatusDot;
+use smearor_commons_geometry::Circle;
 use smearor_commons_geometry::Millimeters;
+use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Size;
+use smearor_commons_geometry::Vec2;
 use tangible_objects_model::DeadZone;
 use tangible_objects_model::DeadZoneName;
 use tangible_objects_model::Lifetime;
@@ -35,12 +45,25 @@ use crate::dead_zone_ring::RADIUS_MIN_MM;
 use crate::dead_zone_ring::RADIUS_STEP_MM;
 use crate::dead_zone_ring::RingVisibility;
 use crate::language_loader;
+use crate::metrics_card::meter_area_sized;
+use crate::scene_palette::SceneColor;
 use crate::seats_card::crosshair_icon;
 use crate::shared_state::SharedState;
 use crate::shared_state::send_command;
 
 /// Suppression radius a GUI-created dead zone takes (mm).
 const DEAD_ZONE_RADIUS_MM: f64 = 20.0;
+/// Hit-dot strip extent and dot radius (px) - the live "a contact
+/// sits inside this zone" indicator.
+const HIT_DOT_PITCH: i32 = 16;
+const HIT_DOT_RADIUS: f64 = 5.0;
+/// Stats-meter strip extent (px) - the per-row hit-rate cell.
+const STATS_METER_WIDTH: i32 = 56;
+const STATS_METER_HEIGHT: i32 = 14;
+/// Fixed char width of the Ø/max offset cells.
+const STATS_OFFSET_CHARS: i32 = 5;
+/// Fixed char width of the tracking-id cell.
+const ID_CHARS: i32 = 4;
 
 /// Widgets of one dead-zone row - kept across ticks so only the
 /// volatile cells rewrite.
@@ -60,8 +83,18 @@ struct DeadZoneRow {
     radius_signal: SignalHandlerId,
     /// User spin awaiting engine confirmation (500 ms window).
     radius_pending: Rc<Cell<Option<(f64, Instant)>>>,
-    /// Hit indicator - a touch currently inside the zone.
-    hit: Label,
+    /// Session-metric cells - the hit-rate meter and the Ø/max
+    /// offset labels; the shared tooltip carries the full per-zone
+    /// counters and the alternating-ghost hint.
+    stats_rate: DrawingArea,
+    stats_mean: Label,
+    stats_max: Label,
+    /// Hit indicator - a red `StatusDot` while a touch sits inside
+    /// the zone; `hit_active` feeds its draw func.
+    hit_dot: DrawingArea,
+    /// Whether the dot renders - the tick refreshes the flag and
+    /// queues the area on change.
+    hit_active: Rc<Cell<bool>>,
     /// Multitouch slot of the contact inside the zone.
     slot: Label,
     /// Tracking id of the contact inside the zone.
@@ -98,11 +131,14 @@ pub fn create_dead_zones_card(
         fl!(language_loader(), "dead-zone-name"),
         fl!(language_loader(), "dead-zone-position"),
         fl!(language_loader(), "dead-zone-radius"),
+        fl!(language_loader(), "dead-zone-rate"),
+        fl!(language_loader(), "dead-zone-mean"),
+        fl!(language_loader(), "dead-zone-max"),
         fl!(language_loader(), "dead-zone-hit"),
         fl!(language_loader(), "touch-slot"),
         fl!(language_loader(), "touch-id"),
         fl!(language_loader(), "col-enabled"),
-        fl!(language_loader(), "seat-position"),
+        fl!(language_loader(), "dead-zone-pos"),
         fl!(language_loader(), "dead-zone-remove"),
     ];
     for (col, label) in headers.iter().enumerate() {
@@ -180,7 +216,7 @@ pub fn create_dead_zones_card(
                 let label = Label::new(Some(&empty_label));
                 label.set_halign(Align::Start);
                 label.set_opacity(0.5);
-                grid_tick.attach(&label, 0, 1, 9, 1);
+                grid_tick.attach(&label, 0, 1, 12, 1);
                 empty_shown.set(true);
             } else {
                 for (row_index, name) in names.iter().enumerate() {
@@ -253,12 +289,39 @@ pub fn create_dead_zones_card(
                             );
                         })
                     };
-                    let hit = Label::new(Some(""));
-                    hit.set_halign(Align::Start);
+                    // Three stats cells - hit-rate meter, Ø and max
+                    // offset - fixed widths so live numbers never
+                    // shift the row. The meter reads the state live
+                    // like the metrics card's strips.
+                    let zone_name = (*name).clone();
+                    let stats_rate = meter_area_sized(
+                        state_tick.clone(),
+                        move |s| {
+                            let rate = s
+                                .metrics
+                                .dead_zones
+                                .get(&zone_name)
+                                .map(|metric| metric.hit_rate(s.metrics.frames))
+                                .unwrap_or(0.0);
+                            (rate, SceneColor::Error.color())
+                        },
+                        STATS_METER_WIDTH,
+                        STATS_METER_HEIGHT,
+                    );
+                    let stats_mean = Label::new(Some("–"));
+                    stats_mean.set_halign(Align::Start);
+                    stats_mean.set_width_chars(STATS_OFFSET_CHARS);
+                    let stats_max = Label::new(Some("–"));
+                    stats_max.set_halign(Align::Start);
+                    stats_max.set_width_chars(STATS_OFFSET_CHARS);
+                    let hit_active = Rc::new(Cell::new(false));
+                    let hit_dot = hit_dot_area(hit_active.clone());
                     let slot = Label::new(Some(""));
                     slot.set_halign(Align::Start);
                     let id = Label::new(Some(""));
                     id.set_halign(Align::Start);
+                    id.set_width_chars(ID_CHARS);
+                    id.set_ellipsize(EllipsizeMode::End);
                     let enabled = Switch::new();
                     enabled.set_halign(Align::Start);
                     let zone_name = (*name).clone();
@@ -314,18 +377,25 @@ pub fn create_dead_zones_card(
                     grid_tick.attach(&name_entry, 0, grid_row, 1, 1);
                     grid_tick.attach(&position, 1, grid_row, 1, 1);
                     grid_tick.attach(&radius, 2, grid_row, 1, 1);
-                    grid_tick.attach(&hit, 3, grid_row, 1, 1);
-                    grid_tick.attach(&slot, 4, grid_row, 1, 1);
-                    grid_tick.attach(&id, 5, grid_row, 1, 1);
-                    grid_tick.attach(&enabled, 6, grid_row, 1, 1);
-                    grid_tick.attach(&position_toggle, 7, grid_row, 1, 1);
-                    grid_tick.attach(&remove, 8, grid_row, 1, 1);
+                    grid_tick.attach(&stats_rate, 3, grid_row, 1, 1);
+                    grid_tick.attach(&stats_mean, 4, grid_row, 1, 1);
+                    grid_tick.attach(&stats_max, 5, grid_row, 1, 1);
+                    grid_tick.attach(&hit_dot, 6, grid_row, 1, 1);
+                    grid_tick.attach(&slot, 7, grid_row, 1, 1);
+                    grid_tick.attach(&id, 8, grid_row, 1, 1);
+                    grid_tick.attach(&enabled, 9, grid_row, 1, 1);
+                    grid_tick.attach(&position_toggle, 10, grid_row, 1, 1);
+                    grid_tick.attach(&remove, 11, grid_row, 1, 1);
                     rows.push(DeadZoneRow {
                         name: (*name).clone(),
                         name_entry,
                         position,
                         radius,
-                        hit,
+                        stats_rate,
+                        stats_mean,
+                        stats_max,
+                        hit_dot,
+                        hit_active,
                         slot,
                         id,
                         enabled,
@@ -363,6 +433,62 @@ pub fn create_dead_zones_card(
                     row.radius.unblock_signal(&row.radius_signal);
                 }
             }
+            // Stats cells: the meter redraws from live state, the
+            // Ø/max labels carry one decimal; the shared tooltip
+            // holds the counters, the silence age and the
+            // alternating-ghost hint.
+            match s.metrics.dead_zones.get(&zone.name) {
+                Some(metric) => {
+                    let mean = metric
+                        .mean_offset()
+                        .map(|offset| format!("{:.1}", offset.as_f64()))
+                        .unwrap_or_else(|| "–".to_string());
+                    row.stats_mean.set_label(&mean);
+                    row.stats_max
+                        .set_label(&format!("{:.1}", metric.max_offset.as_f64()));
+                    let silence = s.metrics.frames.as_u64().saturating_sub(
+                        metric
+                            .last_hit_frame
+                            .map(|frame| frame.as_u64())
+                            .unwrap_or(0),
+                    );
+                    let mut tip = fl!(
+                        language_loader(),
+                        "dead-zone-stats-tip",
+                        hits = (metric.contacts.as_u32() as i64),
+                        suppressed = (metric.suppressed.as_u32() as i64),
+                        mean = mean.clone(),
+                        max = format!("{:.1}", metric.max_offset.as_f64()),
+                        first = metric
+                            .first_hit_frame
+                            .map(|frame| frame.as_u64() as i64)
+                            .unwrap_or(0),
+                        silence = (silence as i64),
+                        transitions = (metric.transitions.as_u32() as i64),
+                        ids = (metric.id_churn.as_u32() as i64),
+                        tracked = (metric.hits_while_tracked.as_u64() as i64)
+                    );
+                    if let Some(partner) = alternating_partner(&s, zone) {
+                        tip.push('\n');
+                        tip.push_str(&fl!(
+                            language_loader(),
+                            "dead-zone-alternates",
+                            zone = partner.as_str()
+                        ));
+                    }
+                    row.stats_rate.set_tooltip_text(Some(&tip));
+                    row.stats_mean.set_tooltip_text(Some(&tip));
+                    row.stats_max.set_tooltip_text(Some(&tip));
+                }
+                None => {
+                    row.stats_mean.set_label("–");
+                    row.stats_max.set_label("–");
+                    row.stats_rate.set_tooltip_text(None);
+                    row.stats_mean.set_tooltip_text(None);
+                    row.stats_max.set_tooltip_text(None);
+                }
+            }
+            row.stats_rate.queue_draw();
             // Disabled zones filter nothing - a contact inside one
             // is a normal touch, not a suppressed-zone hit.
             let hits: Vec<_> = if zone.enabled {
@@ -373,7 +499,11 @@ pub fn create_dead_zones_card(
             } else {
                 Vec::new()
             };
-            row.hit.set_label(if hits.is_empty() { "" } else { "●" });
+            let hit_active = !hits.is_empty();
+            if row.hit_active.get() != hit_active {
+                row.hit_active.set(hit_active);
+                row.hit_dot.queue_draw();
+            }
             row.slot.set_label(
                 &hits
                     .iter()
@@ -431,4 +561,70 @@ pub fn create_dead_zones_card(
     actions.append(&save_btn);
     body.append(&actions);
     body
+}
+
+/// Minimum hit-frames both zones need before the alternation ratio
+/// means anything - below it, "never together" is noise.
+const ALTERNATION_MIN_HITS: u64 = 10;
+/// Alternation score at which the tooltip hints - `1 - cohits /
+/// min(hits_a, hits_b)`: two spots firing often but almost never in
+/// the same frame is one ghost wandering between them.
+const ALTERNATION_THRESHOLD: f64 = 0.9;
+
+/// The zone `zone` most plausibly alternates with - the partner
+/// seasoned enough to compare, scored `1 - cohits/min(hits)`; a
+/// pair never co-observed scores a perfect 1 (the cohits map only
+/// records pairs that DID overlap). `None` without a partner above
+/// the threshold.
+fn alternating_partner(s: &SharedState, zone: &DeadZone) -> Option<DeadZoneName> {
+    let hits = s.metrics.dead_zones.get(&zone.name)?.hit_frames.as_u64();
+    if hits < ALTERNATION_MIN_HITS {
+        return None;
+    }
+    s.metrics
+        .dead_zones
+        .iter()
+        .filter(|(other, _)| *other != &zone.name)
+        .filter_map(|(other, metric)| {
+            let partner_hits = metric.hit_frames.as_u64();
+            if partner_hits < ALTERNATION_MIN_HITS {
+                return None;
+            }
+            let cohits = s
+                .metrics
+                .dead_zone_cohits
+                .get(&zone.name)
+                .and_then(|partners| partners.get(other))
+                .map(|count| count.as_u64())
+                .unwrap_or(0);
+            let score = 1.0 - cohits as f64 / hits.min(partner_hits) as f64;
+            (score >= ALTERNATION_THRESHOLD).then_some((other.clone(), score))
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(partner, _)| partner)
+}
+
+/// The live hit indicator: a red `StatusDot` while `active` is set -
+/// the roster-cell equivalent of the ring's red band flood.
+fn hit_dot_area(active: Rc<Cell<bool>>) -> DrawingArea {
+    let area = DrawingArea::new();
+    area.set_content_width(HIT_DOT_PITCH);
+    area.set_content_height(HIT_DOT_PITCH);
+    area.set_draw_func(move |_area, cr, width, height| {
+        if !active.get() {
+            return;
+        }
+        let mut target = CairoTarget::new(cr, Size::new(width.max(0) as u32, height.max(0) as u32));
+        let _ = target.draw_status_dot(
+            StatusDot::new(
+                Circle::new(
+                    Vec2::<Pixels>::new(f64::from(width) / 2.0, f64::from(height) / 2.0),
+                    HIT_DOT_RADIUS,
+                ),
+                SceneColor::Error.color(),
+            )
+            .with_halo(SceneColor::Error.color().with_alpha(0.3)),
+        );
+    });
+    area
 }

@@ -125,6 +125,17 @@ dead-zone-radius = Radius
 dead-zone-radius-tip = Unterdrückungsradius (mm)
 dead-zone-radius-minus = Dead-Zone verkleinern
 dead-zone-radius-plus = Dead-Zone vergrößern
+dead-zone-rate = Treffer %
+dead-zone-mean = Ø mm
+dead-zone-max = max mm
+dead-zone-pos = Pos
+dead-zone-stats-tip =
+    {$hits} Kontakte · {$suppressed} unterdrückt
+    Ø {$mean} mm · max {$max} mm vom Zentrum
+    seit Frame {$first} · zuletzt vor {$silence} Frames
+    {$transitions} Flatterwechsel · {$ids} Tracking-IDs
+    {$tracked} Treffer-Frames während Tracking
+dead-zone-alternates = wechselt sich vermutlich mit {$zone} ab
 dead-zone-hit = Treffer
 dead-zone-remove = Entfernen
 dead-zone-add = Hinzufügen

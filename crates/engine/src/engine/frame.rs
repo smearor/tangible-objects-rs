@@ -1,6 +1,7 @@
 use tangible_objects_model::CandidateCount;
 use tangible_objects_model::CandidateReport;
 use tangible_objects_model::ContactCount;
+use tangible_objects_model::DeadZoneHit;
 use tangible_objects_model::PatternMatch;
 use tangible_objects_model::SlotSet;
 use tangible_objects_model::SpellMatched;
@@ -36,6 +37,13 @@ pub struct EngineFrame {
     /// Contacts dropped by dead-zone filtering this frame - the
     /// ingest-level suppression count (edge-margin ghosts excluded).
     pub dead_zone_filtered: ContactCount,
+    /// Per-zone attribution of the contacts the filter saw: every
+    /// contact inside a zone's circle, on the post-edge touch set -
+    /// for disabled zones too (they observe; their hit history
+    /// answers "is the ghost still there"). A contact inside
+    /// several zones appears once per zone. Feeds
+    /// `SessionMetrics::dead_zones`.
+    pub dead_zone_hits: Vec<DeadZoneHit>,
     /// Spells recognized on gesture-episode close this frame
     /// (SPELLS.md - empty on almost every frame).
     pub spell_matches: Vec<SpellMatched>,

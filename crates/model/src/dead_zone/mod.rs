@@ -9,6 +9,7 @@
 //! mirroring field-set registration.
 
 use smearor_commons_geometry::Millimeters;
+mod hit;
 mod name;
 mod zone;
 mod zones;
@@ -17,6 +18,7 @@ mod zones;
 /// Used when a registration omits the radius (`null`/`0` on the wire).
 pub const DEFAULT_DEAD_ZONE_RADIUS: Millimeters = Millimeters::new(10.0);
 
+pub use hit::DeadZoneHit;
 pub use name::DeadZoneName;
 pub use zone::DeadZone;
 pub use zones::DeadZones;

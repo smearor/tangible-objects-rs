@@ -24,6 +24,7 @@ use tangible_objects_model::FieldSet;
 use tangible_objects_model::FilterMode;
 use tangible_objects_model::FrameCount;
 use tangible_objects_model::InputRegionDiagnostics;
+use tangible_objects_model::ObservedFrame;
 use tangible_objects_model::Owner;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::PatternName;
@@ -500,16 +501,22 @@ impl EngineRuntime {
             .events
             .iter()
             .any(|e| matches!(e, EngineEvent::TouchPointsUpdated));
-        self.metrics.record(
-            (&frame.touches).into(),
-            &frame.matches,
+        self.metrics.record(ObservedFrame {
+            touches: (&frame.touches).into(),
+            matches: &frame.matches,
             tracked,
             touches_changed,
-            frame.ran_generic,
-            frame.candidates_tested,
-        );
+            ran_generic: frame.ran_generic,
+            tested: frame.candidates_tested,
+            dead_zone_hits: &frame.dead_zone_hits,
+        });
         self.frame_meter.record();
-        if self.frame_meter.frames().is_multiple_of(FPS_SAMPLE_FRAMES) {
+        if self
+            .frame_meter
+            .frames()
+            .as_u64()
+            .is_multiple_of(FPS_SAMPLE_FRAMES)
+        {
             self.frame_meter.sample();
         }
         self.metrics.fps = self.frame_meter.last_rate();
@@ -989,6 +996,7 @@ mod tests {
             ran_generic: true,
             candidates_tested: 0.into(),
             dead_zone_filtered: ContactCount::default(),
+            dead_zone_hits: Vec::new(),
         }
     }
 

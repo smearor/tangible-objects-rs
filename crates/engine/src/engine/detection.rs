@@ -10,6 +10,7 @@ use tangible_objects_model::CandidateReport;
 use tangible_objects_model::CompletionConfig;
 use tangible_objects_model::ContactCount;
 use tangible_objects_model::DeadZone;
+use tangible_objects_model::DeadZoneHit;
 use tangible_objects_model::DeadZoneName;
 use tangible_objects_model::DeadZones;
 use tangible_objects_model::FieldCount;
@@ -964,6 +965,23 @@ impl Engine {
         touches.retain(|touch| !self.is_edge_ghost(touch));
         self.edge_filtered = (before_edge - touches.len()).into();
         let before_dead_zones = touches.len();
+        // Per-zone hit attribution for the metrics fold: every
+        // contact inside a zone's circle is observed - disabled
+        // zones too (their hit history answers "is the ghost still
+        // there") - while only `enabled` zones suppress.
+        let mut dead_zone_hits = Vec::new();
+        for zone in self.dead_zones.iter() {
+            for touch in &touches {
+                if zone.contains(&touch.pos) {
+                    dead_zone_hits.push(DeadZoneHit {
+                        zone: zone.name.clone(),
+                        contact: touch.clone(),
+                        offset: Millimeters::new(zone.center.distance_f64(&touch.pos)),
+                        suppressed: zone.enabled,
+                    });
+                }
+            }
+        }
         touches.retain(|touch| !self.dead_zones.contains(&touch.pos));
         self.dead_zone_filtered = (before_dead_zones - touches.len()).into();
         self.smooth_touches(&mut touches);
@@ -1155,6 +1173,7 @@ impl Engine {
             ran_generic,
             candidates_tested,
             dead_zone_filtered: self.dead_zone_filtered,
+            dead_zone_hits,
             spell_matches,
             gesture_slots: self.gestures.gesture_slots(std::time::Instant::now()),
             consumed_slots: self.gestures.take_consumed(),

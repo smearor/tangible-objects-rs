@@ -173,6 +173,7 @@ mod tests {
             ran_generic: true,
             candidates_tested: 0.into(),
             dead_zone_filtered: ContactCount::default(),
+            dead_zone_hits: Vec::new(),
             spell_matches: Vec::new(),
             gesture_slots: SlotSet::default(),
             consumed_slots: SlotSet::default(),
