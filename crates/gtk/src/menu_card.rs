@@ -6,8 +6,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use floating_board::BoardError;
 use floating_board::CardId;
 use floating_board::FloatingBoard;
+use floating_board::ScaleFactor;
 use gtk4::Align;
 use gtk4::Box as GtkBox;
 use gtk4::Button;
@@ -17,6 +19,7 @@ use gtk4::Orientation;
 use gtk4::ToggleButton;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
+use smearor_commons_layout::LayoutError;
 use tracing::warn;
 
 use crate::card_layout::arrange_strategy;
@@ -158,7 +161,8 @@ pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
         None
     });
 
-    // Arrange: flows the visible cards into tidy rows (animated) - a
+    // Arrange: resets the arranged cards to the default scale and
+    // flows the visible cards into tidy rows (animated) - a
     // `DoesNotFit` report leaves the board untouched. Position-anchored
     // cards (dead-zone rings, seat positioning rings) are excluded: their
     // spot derives from the domain object and the next sync tick would
@@ -183,8 +187,25 @@ pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
                         .starts_with(crate::seats_card::POSITIONING_ID_PREFIX)
             })
             .collect();
-        if let Err(error) = board_arrange.apply_layout(&arrange_strategy(), Some(&ids), true) {
-            warn!(%error, "card arrangement does not fit");
+        // `apply_layout` preserves each card's scale - walk the scale
+        // down from the 1.0 default until the shrunk footprints fit
+        // (`DoesNotFit` retries), floored at 0.5, the default
+        // `ScaleBounds` lower edge.
+        let strategy = arrange_strategy();
+        for scale in [1.0, 0.9, 0.8, 0.7, 0.6, 0.5] {
+            for id in &ids {
+                if let Ok(card) = board_arrange.card(id) {
+                    card.set_scale(ScaleFactor::new(scale));
+                }
+            }
+            match board_arrange.apply_layout(&strategy, Some(&ids), true) {
+                Ok(()) => break,
+                Err(BoardError::Layout(LayoutError::DoesNotFit { .. })) if scale > 0.5 => continue,
+                Err(error) => {
+                    warn!(%error, "card arrangement does not fit");
+                    break;
+                }
+            }
         }
     });
 
