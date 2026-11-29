@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["__typename","center","name","radius"]};
+window.SIDEBAR_ITEMS = {"struct":["__typename","center","enabled","name","radius"]};

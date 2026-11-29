@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/gtk/src/card_layout.rs`."><title>card_layout.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="tangible_objects_gtk" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.0 (0ef1bc386 2026-11-09)" data-channel="1.100.0" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../static.files/storage-41dd4d93.js"></script><script defer src="../../static.files/src-script-813739b1.js"></script><script defer src="../../src-files.js"></script><script defer src="../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">tangible_objects_gtk/</div>card_layout.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Card layout persistence - `gui-cards.toml` under
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/gtk/src/card_layout.rs`."><title>card_layout.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="tangible_objects_gtk" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../static.files/storage-41dd4d93.js"></script><script defer src="../../static.files/src-script-813739b1.js"></script><script defer src="../../src-files.js"></script><script defer src="../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">tangible_objects_gtk/</div>card_layout.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Card layout persistence - `gui-cards.toml` under
 <a href=#2 id=2 data-nosnippet>2</a>//! `$XDG_CONFIG_HOME/tangible-objects/` (GUI.md §3 Persistence):
 <a href=#3 id=3 data-nosnippet>3</a>//! position, rotation and scale of every `FloatingBoard` card
 <a href=#4 id=4 data-nosnippet>4</a>//! restore on the next GUI start.
@@ -135,23 +135,38 @@
 <a href=#135 id=135 data-nosnippet>135</a>    <span class="kw">let </span>board_save = board.clone();
 <a href=#136 id=136 data-nosnippet>136</a>    gtk4::glib::timeout_add_local(SAVE_DEBOUNCE, <span class="kw">move </span>|| {
 <a href=#137 id=137 data-nosnippet>137</a>        <span class="kw">if </span>dirty.replace(<span class="bool-val">false</span>) {
-<a href=#138 id=138 data-nosnippet>138</a>            save_layout(<span class="kw-2">&amp;</span>board_save.layout_snapshot());
-<a href=#139 id=139 data-nosnippet>139</a>        }
-<a href=#140 id=140 data-nosnippet>140</a>        ControlFlow::Continue
-<a href=#141 id=141 data-nosnippet>141</a>    });
-<a href=#142 id=142 data-nosnippet>142</a>}
-<a href=#143 id=143 data-nosnippet>143</a>
-<a href=#144 id=144 data-nosnippet>144</a><span class="doccomment">/// A card's occupied extent: the rotated footprint when allocated,
-<a href=#145 id=145 data-nosnippet>145</a>/// else its measured minimum size as a floor estimate.
-<a href=#146 id=146 data-nosnippet>146</a></span><span class="kw">fn </span>card_extent(card: <span class="kw-2">&amp;</span>Card) -&gt; (f64, f64) {
-<a href=#147 id=147 data-nosnippet>147</a>    <span class="kw">let </span>extents = gtk4::cairo::RectangleInt::new(<span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>);
-<a href=#148 id=148 data-nosnippet>148</a>    card.footprint().extents(<span class="kw-2">&amp;</span>extents);
-<a href=#149 id=149 data-nosnippet>149</a>    <span class="kw">if </span>extents.width() &gt; <span class="number">0 </span>&amp;&amp; extents.height() &gt; <span class="number">0 </span>{
-<a href=#150 id=150 data-nosnippet>150</a>        (f64::from(extents.width()), f64::from(extents.height()))
-<a href=#151 id=151 data-nosnippet>151</a>    } <span class="kw">else </span>{
-<a href=#152 id=152 data-nosnippet>152</a>        <span class="kw">let </span>(w, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>) = card.measure(Orientation::Horizontal, -<span class="number">1</span>);
-<a href=#153 id=153 data-nosnippet>153</a>        <span class="kw">let </span>(h, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>) = card.measure(Orientation::Vertical, -<span class="number">1</span>);
-<a href=#154 id=154 data-nosnippet>154</a>        (f64::from(w).max(<span class="number">150.0</span>), f64::from(h).max(<span class="number">80.0</span>))
-<a href=#155 id=155 data-nosnippet>155</a>    }
-<a href=#156 id=156 data-nosnippet>156</a>}
+<a href=#138 id=138 data-nosnippet>138</a>            <span class="kw">let </span><span class="kw-2">mut </span>layout = board_save.layout_snapshot();
+<a href=#139 id=139 data-nosnippet>139</a>            <span class="comment">// Ring cards are zone-bound chrome: their position derives
+<a href=#140 id=140 data-nosnippet>140</a>            // from the dead zone, never from saved geometry - keep
+<a href=#141 id=141 data-nosnippet>141</a>            // them out of `gui-cards.toml`. Same for the seat
+<a href=#142 id=142 data-nosnippet>142</a>            // positioning rings, which pin to their seat's pose.
+<a href=#143 id=143 data-nosnippet>143</a>            </span>layout.cards.retain(|placement| {
+<a href=#144 id=144 data-nosnippet>144</a>                !placement
+<a href=#145 id=145 data-nosnippet>145</a>                    .id
+<a href=#146 id=146 data-nosnippet>146</a>                    .as_str()
+<a href=#147 id=147 data-nosnippet>147</a>                    .starts_with(<span class="kw">crate</span>::dead_zone_ring::RING_ID_PREFIX)
+<a href=#148 id=148 data-nosnippet>148</a>                    &amp;&amp; !placement
+<a href=#149 id=149 data-nosnippet>149</a>                        .id
+<a href=#150 id=150 data-nosnippet>150</a>                        .as_str()
+<a href=#151 id=151 data-nosnippet>151</a>                        .starts_with(<span class="kw">crate</span>::seats_card::POSITIONING_ID_PREFIX)
+<a href=#152 id=152 data-nosnippet>152</a>            });
+<a href=#153 id=153 data-nosnippet>153</a>            save_layout(<span class="kw-2">&amp;</span>layout);
+<a href=#154 id=154 data-nosnippet>154</a>        }
+<a href=#155 id=155 data-nosnippet>155</a>        ControlFlow::Continue
+<a href=#156 id=156 data-nosnippet>156</a>    });
+<a href=#157 id=157 data-nosnippet>157</a>}
+<a href=#158 id=158 data-nosnippet>158</a>
+<a href=#159 id=159 data-nosnippet>159</a><span class="doccomment">/// A card's occupied extent: the rotated footprint when allocated,
+<a href=#160 id=160 data-nosnippet>160</a>/// else its measured minimum size as a floor estimate.
+<a href=#161 id=161 data-nosnippet>161</a></span><span class="kw">fn </span>card_extent(card: <span class="kw-2">&amp;</span>Card) -&gt; (f64, f64) {
+<a href=#162 id=162 data-nosnippet>162</a>    <span class="kw">let </span>extents = gtk4::cairo::RectangleInt::new(<span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>);
+<a href=#163 id=163 data-nosnippet>163</a>    card.footprint().extents(<span class="kw-2">&amp;</span>extents);
+<a href=#164 id=164 data-nosnippet>164</a>    <span class="kw">if </span>extents.width() &gt; <span class="number">0 </span>&amp;&amp; extents.height() &gt; <span class="number">0 </span>{
+<a href=#165 id=165 data-nosnippet>165</a>        (f64::from(extents.width()), f64::from(extents.height()))
+<a href=#166 id=166 data-nosnippet>166</a>    } <span class="kw">else </span>{
+<a href=#167 id=167 data-nosnippet>167</a>        <span class="kw">let </span>(w, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>) = card.measure(Orientation::Horizontal, -<span class="number">1</span>);
+<a href=#168 id=168 data-nosnippet>168</a>        <span class="kw">let </span>(h, <span class="kw">_</span>, <span class="kw">_</span>, <span class="kw">_</span>) = card.measure(Orientation::Vertical, -<span class="number">1</span>);
+<a href=#169 id=169 data-nosnippet>169</a>        (f64::from(w).max(<span class="number">150.0</span>), f64::from(h).max(<span class="number">80.0</span>))
+<a href=#170 id=170 data-nosnippet>170</a>    }
+<a href=#171 id=171 data-nosnippet>171</a>}
 </code></pre></div></section></main></body></html>
