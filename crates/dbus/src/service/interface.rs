@@ -449,10 +449,13 @@ impl EngineService {
 
     /// Adds a seat to a claimed session and returns its seat ID -
     /// marker-backed (`has_marker` + `marker` pattern) or virtual
-    /// (`has_marker` false, `has_pose` pose applied). `side` indexes
-    /// `TableSide::ALL` order (0 bottom, 1 left, 2 top, 3 right), a
-    /// NaN `offset` means the edge center, `orientation` is radians.
-    /// An empty `owner` defaults to the caller's unique bus name.
+    /// (`has_marker` false, `has_pose` pose applied). `anchor` indexes
+    /// `TableSide::ALL` order (0 bottom, 1 left, 2 top, 3 right) for
+    /// edge seats and `TableCorner::ALL` order offset by 4 (4
+    /// bottom-right, 5 bottom-left, 6 top-left, 7 top-right) for
+    /// corner seats, a NaN `offset` means the edge center,
+    /// `orientation` is radians. An empty `owner` defaults to the
+    /// caller's unique bus name.
     #[allow(clippy::too_many_arguments)]
     async fn add_seat(
         &self,
@@ -462,7 +465,7 @@ impl EngineService {
         has_marker: bool,
         marker: PatternId,
         has_pose: bool,
-        side: u32,
+        anchor: u32,
         offset: f64,
         orientation: f64,
         #[zbus(header)] header: Header<'_>,
@@ -475,7 +478,7 @@ impl EngineService {
             has_marker,
             marker,
             has_pose,
-            side,
+            anchor,
             offset,
             orientation,
             &header,
@@ -486,7 +489,7 @@ impl EngineService {
     /// Mutates a seat and returns its ID - an empty `name` keeps the
     /// current one, `marker_action` is 0 keep / 1 rebind to `marker` /
     /// 2 clear (virtual seat), `has_pose` applies a new pose
-    /// (`side`/`offset`/`orientation` encoded like `add_seat`). An
+    /// (`anchor`/`offset`/`orientation` encoded like `add_seat`). An
     /// empty `owner` defaults to the caller's unique bus name.
     #[allow(clippy::too_many_arguments)]
     async fn update_seat(
@@ -497,7 +500,7 @@ impl EngineService {
         marker_action: u32,
         marker: PatternId,
         has_pose: bool,
-        side: u32,
+        anchor: u32,
         offset: f64,
         orientation: f64,
         #[zbus(header)] header: Header<'_>,
@@ -510,7 +513,7 @@ impl EngineService {
             marker_action,
             marker,
             has_pose,
-            side,
+            anchor,
             offset,
             orientation,
             &header,

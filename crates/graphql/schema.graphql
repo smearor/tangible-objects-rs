@@ -214,6 +214,8 @@ type DeadZone {
 	"""
 	Whether the zone actively suppresses contacts - a disabled
 	zone stays registered (and persists) but lets contacts pass.
+	`serde(default)` keeps store files written before the flag
+	existed enabled.
 	"""
 	enabled: Boolean!
 }
@@ -1291,6 +1293,10 @@ input RegisterDeadZoneInput {
 	Suppression radius in millimeters; `null` = 10 mm.
 	"""
 	radius: Millimeters
+	"""
+	Whether the zone suppresses contacts; `null`/`true` = enabled.
+	"""
+	enabled: Boolean
 }
 
 union RegisterDeadZoneResult = DeadZoneRegistered | RegistrationRejected
@@ -1576,29 +1582,36 @@ union RemoveSeatResult = SeatRemoved | RegistrationRejected
 scalar RotationRad
 
 """
-A seat on a tabletop surface: which [`TableSide`] it faces plus
-where along that edge it sits.
+A seat on a tabletop surface: which [`TableAnchor`] it attaches to
+plus where along that anchor it sits.
 
 A seat is more than a side - users can sit anywhere along an edge
 (two on one long side, off-center), so the offset carries the
 position along the edge axis. `offset` `None` means "assigned to
 the side, a strategy may distribute the item along it";
 `Some(fraction)` pins the item to that edge position
-(`HALF` = centered). Which *user* sits there stays consumer domain.
+(`HALF` = centered). A corner seat (`anchor` =
+[`TableAnchor::Corner`]) pins to the corner point itself - `offset`
+is meaningless there - and faces diagonally into the surface (see
+[`TableCorner::diagonal`]). Which *user* sits there stays consumer
+domain.
 
 No `zvariant::Type` impl: `Option<Fraction>` has no D-Bus signature
 (the format knows no nullable) - wire consumers transport a seat as
-a `(TableSide, f64)` pair with `NaN` for an unpinned offset.
+a `(TableAnchor, f64)` pair with `NaN` for an unpinned offset.
 """
 type Seat {
 	"""
-	The table edge the seat faces.
+	What the seat attaches to - a table edge or a table corner.
+	Reads the legacy `side` spelling, writes `anchor` (untagged
+	`TableAnchor`: `"bottom"` or `"bottom_left"`).
 	"""
-	side: TableSide!
+	anchor: TableAnchor!
 	"""
 	Position along the edge axis (`0.0` = edge start, `1.0` = edge
 	end, `0.5` = centered). `None` leaves distribution along the
-	side to the strategy.
+	side to the strategy - and is the only meaningful state for
+	corner seats, which pin to a point.
 	"""
 	offset: Fraction
 }
@@ -1617,29 +1630,36 @@ type SeatAdded {
 scalar SeatId
 
 """
-A seat on a tabletop surface: which [`TableSide`] it faces plus
-where along that edge it sits.
+A seat on a tabletop surface: which [`TableAnchor`] it attaches to
+plus where along that anchor it sits.
 
 A seat is more than a side - users can sit anywhere along an edge
 (two on one long side, off-center), so the offset carries the
 position along the edge axis. `offset` `None` means "assigned to
 the side, a strategy may distribute the item along it";
 `Some(fraction)` pins the item to that edge position
-(`HALF` = centered). Which *user* sits there stays consumer domain.
+(`HALF` = centered). A corner seat (`anchor` =
+[`TableAnchor::Corner`]) pins to the corner point itself - `offset`
+is meaningless there - and faces diagonally into the surface (see
+[`TableCorner::diagonal`]). Which *user* sits there stays consumer
+domain.
 
 No `zvariant::Type` impl: `Option<Fraction>` has no D-Bus signature
 (the format knows no nullable) - wire consumers transport a seat as
-a `(TableSide, f64)` pair with `NaN` for an unpinned offset.
+a `(TableAnchor, f64)` pair with `NaN` for an unpinned offset.
 """
 input SeatInput {
 	"""
-	The table edge the seat faces.
+	What the seat attaches to - a table edge or a table corner.
+	Reads the legacy `side` spelling, writes `anchor` (untagged
+	`TableAnchor`: `"bottom"` or `"bottom_left"`).
 	"""
-	side: TableSide!
+	anchor: TableAnchor!
 	"""
 	Position along the edge axis (`0.0` = edge start, `1.0` = edge
 	end, `0.5` = centered). `None` leaves distribution along the
-	side to the strategy.
+	side to the strategy - and is the only meaningful state for
+	corner seats, which pin to a point.
 	"""
 	offset: Fraction
 }
@@ -2033,35 +2053,7 @@ type SubscriptionRoot {
 	events: TangibleEvent! @deprecated(reason: "use eventStream(kinds: [...]) - an explicit filter documents intent")
 }
 
-"""
-One of the four edges of a rectangular surface - the technical
-seat vocabulary of tabletop layouts.
-
-A side says *where* a user sits (or where an item is readable from),
-not *who* sits there - player and owner semantics stay in consumer
-crates. The declaration order is clockwise as seen from above:
-`Bottom -> Left -> Top -> Right` walks the edges the way a clock
-hand passes 6 -> 9 -> 12 -> 3, and each step corresponds to a
-`+90` degree (clockwise) reading rotation.
-"""
-enum TableSide {
-	"""
-	Bottom edge - items rotated `Deg0` read correctly here.
-	"""
-	BOTTOM
-	"""
-	Left edge - items rotated `Deg90` clockwise read correctly here.
-	"""
-	LEFT
-	"""
-	Top edge - items rotated `Deg180` read correctly here.
-	"""
-	TOP
-	"""
-	Right edge - items rotated `Deg270` clockwise read correctly here.
-	"""
-	RIGHT
-}
+scalar TableAnchor
 
 """
 A physical place at the tabletop inside a [`crate::SeatSession`]

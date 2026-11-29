@@ -189,6 +189,7 @@ pub use registration::RejectionKind;
 pub use registration::ReleaseProfileResult;
 pub use registration::SpellRegistered;
 pub use seat::AddSeatResult;
+pub use seat::CORNER_SNAP;
 pub use seat::ClaimSeatSessionResult;
 pub use seat::ReleaseSeatSessionResult;
 pub use seat::RemoveSeatResult;

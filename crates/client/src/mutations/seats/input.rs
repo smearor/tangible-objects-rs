@@ -1,50 +1,19 @@
 //! Wire input objects for the seat mutations - `AddSeatInput` and
 //! `UpdateSeatInput` as cynic DTOs of the schema's input objects.
 //!
-//! `Seat`/`SeatPose`/`TableSide` live in `smearor-commons-layout` and
-//! cannot carry cynic derives (the orphan rule blocks `cynic::Enum`
-//! on the external `TableSide`), so the nested inputs are wire
-//! shapes converted from the shared types.
+//! `Seat`/`SeatPose` live in `smearor-commons-layout` and cannot
+//! carry cynic derives, so the nested inputs are wire shapes
+//! converted from the shared types (`TableAnchor` serializes through
+//! its schema scalar).
 
 use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::RotationRad;
 use smearor_commons_layout::Seat;
 use smearor_commons_layout::SeatPose;
-use smearor_commons_layout::TableSide;
+use smearor_commons_layout::TableAnchor;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::SeatName;
 use tangible_objects_model::SeatSessionName;
-
-/// `TableSide` wire enum - the schema enum values mirrored so cynic
-/// can serialize the organizational side inside `SeatInput`.
-#[derive(cynic::Enum, Clone, Copy)]
-#[cynic(
-    graphql_type = "TableSide",
-    schema_path = "../graphql/schema.graphql",
-    schema_module = "tangible_objects_model::schema",
-    rename_all = "SCREAMING_SNAKE_CASE"
-)]
-pub(crate) enum TableSideInput {
-    /// Bottom edge.
-    Bottom,
-    /// Left edge.
-    Left,
-    /// Top edge.
-    Top,
-    /// Right edge.
-    Right,
-}
-
-impl From<TableSide> for TableSideInput {
-    fn from(side: TableSide) -> Self {
-        match side {
-            TableSide::Bottom => Self::Bottom,
-            TableSide::Left => Self::Left,
-            TableSide::Top => Self::Top,
-            TableSide::Right => Self::Right,
-        }
-    }
-}
 
 /// `SeatInput` wire shape - organizational seat inside `SeatPoseInput`.
 #[derive(cynic::InputObject)]
@@ -55,8 +24,8 @@ impl From<TableSide> for TableSideInput {
     rename_all = "camelCase"
 )]
 pub(crate) struct SeatInput {
-    /// The table edge the seat faces.
-    side: TableSideInput,
+    /// The table edge or corner the seat anchors to.
+    anchor: TableAnchor,
     /// Position along the edge axis - `None` leaves distribution to
     /// the strategy.
     offset: Option<Fraction>,
@@ -65,7 +34,7 @@ pub(crate) struct SeatInput {
 impl From<Seat> for SeatInput {
     fn from(seat: Seat) -> Self {
         Self {
-            side: seat.side.into(),
+            anchor: seat.anchor,
             offset: seat.offset,
         }
     }

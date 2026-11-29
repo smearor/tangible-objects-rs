@@ -55,10 +55,11 @@ pub struct TableTopSeat {
 }
 
 /// Serde `with` helpers for [`TableTopSeat::pose`]: the GraphQL wire
-/// spells enum variants SCREAMING_SNAKE (`BOTTOM`) while `TableSide`'s
-/// canonical serde form is lowercase (`bottom`). Decoding through a
-/// wire mirror accepts both spellings; serialization keeps the
-/// canonical lowercase form `SeatPose` already emits.
+/// spells enum variants SCREAMING_SNAKE (`BOTTOM`) while
+/// `TableAnchor`'s canonical serde form is lowercase (`bottom`) and
+/// snake_case (`bottom_left`). Decoding through a wire mirror accepts
+/// both spellings and the legacy `side` field name; serialization
+/// keeps the canonical form `SeatPose` already emits.
 mod pose_serde {
     use serde::Deserialize;
     use serde::Deserializer;
@@ -68,13 +69,17 @@ mod pose_serde {
     use smearor_commons_geometry::RotationRad;
     use smearor_commons_layout::Seat;
     use smearor_commons_layout::SeatPose;
+    use smearor_commons_layout::TableAnchor;
+    use smearor_commons_layout::TableCorner;
     use smearor_commons_layout::TableSide;
 
-    /// `Seat` wire mirror - `side` decodes through [`WireSide`].
+    /// `Seat` wire mirror - `anchor` decodes through [`WireAnchor`],
+    /// with the legacy `side` field name accepted as an alias.
     #[derive(Deserialize)]
     struct WireSeat {
-        /// Table edge.
-        side: WireSide,
+        /// Table edge or corner the seat anchors to.
+        #[serde(alias = "side")]
+        anchor: WireAnchor,
         /// Position along the edge axis.
         offset: Option<Fraction>,
     }
@@ -88,11 +93,11 @@ mod pose_serde {
         orientation: RotationRad,
     }
 
-    /// `TableSide` accepting its GraphQL (`BOTTOM`) and canonical
-    /// serde (`bottom`) spellings.
+    /// `TableAnchor` accepting the GraphQL (`BOTTOM`, `BOTTOM_LEFT`)
+    /// and canonical serde (`bottom`, `bottom_left`) spellings.
     #[derive(Deserialize)]
-    #[serde(rename_all = "lowercase")]
-    enum WireSide {
+    #[serde(rename_all = "snake_case")]
+    enum WireAnchor {
         /// Bottom edge.
         #[serde(alias = "BOTTOM")]
         Bottom,
@@ -105,15 +110,31 @@ mod pose_serde {
         /// Right edge.
         #[serde(alias = "RIGHT")]
         Right,
+        /// Bottom-left corner.
+        #[serde(alias = "BOTTOM_LEFT")]
+        BottomLeft,
+        /// Bottom-right corner.
+        #[serde(alias = "BOTTOM_RIGHT")]
+        BottomRight,
+        /// Top-left corner.
+        #[serde(alias = "TOP_LEFT")]
+        TopLeft,
+        /// Top-right corner.
+        #[serde(alias = "TOP_RIGHT")]
+        TopRight,
     }
 
-    impl From<WireSide> for TableSide {
-        fn from(side: WireSide) -> Self {
-            match side {
-                WireSide::Bottom => Self::Bottom,
-                WireSide::Left => Self::Left,
-                WireSide::Top => Self::Top,
-                WireSide::Right => Self::Right,
+    impl From<WireAnchor> for TableAnchor {
+        fn from(anchor: WireAnchor) -> Self {
+            match anchor {
+                WireAnchor::Bottom => Self::Side(TableSide::Bottom),
+                WireAnchor::Left => Self::Side(TableSide::Left),
+                WireAnchor::Top => Self::Side(TableSide::Top),
+                WireAnchor::Right => Self::Side(TableSide::Right),
+                WireAnchor::BottomLeft => Self::Corner(TableCorner::BottomLeft),
+                WireAnchor::BottomRight => Self::Corner(TableCorner::BottomRight),
+                WireAnchor::TopLeft => Self::Corner(TableCorner::TopLeft),
+                WireAnchor::TopRight => Self::Corner(TableCorner::TopRight),
             }
         }
     }
@@ -134,7 +155,7 @@ mod pose_serde {
         let wire = WirePose::deserialize(deserializer)?;
         Ok(SeatPose::new(
             Seat {
-                side: wire.seat.side.into(),
+                anchor: wire.seat.anchor.into(),
                 offset: wire.seat.offset,
             },
             wire.orientation,
@@ -149,7 +170,7 @@ impl cynic::QueryFragment for TableTopSeat {
     const TYPE: Option<&'static str> = Some("TableTopSeat");
 
     /// Selects the eight schema fields - `pose` expands into its
-    /// nested `seat { side offset }` and `orientation` leaves, decoded
+    /// nested `seat { anchor offset }` and `orientation` leaves, decoded
     /// by `SeatPose`'s serde impl (the smearor type cannot carry a
     /// cynic derive).
     fn query(
@@ -170,7 +191,7 @@ impl cynic::QueryFragment for TableTopSeat {
         let mut pose_fields = pose.select_children::<()>();
         let mut seat = pose_fields.select_field::<schema::__fields::SeatPose::seat, schema::Seat>();
         let mut seat_fields = seat.select_children::<()>();
-        let _ = seat_fields.select_field::<schema::__fields::Seat::side, schema::TableSide>();
+        let _ = seat_fields.select_field::<schema::__fields::Seat::anchor, schema::TableAnchor>();
         let _ =
             seat_fields.select_field::<schema::__fields::Seat::offset, Option<schema::Fraction>>();
         let _ = pose_fields

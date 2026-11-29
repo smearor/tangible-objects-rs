@@ -30,6 +30,8 @@ use smearor_commons_geometry::RotationRad;
 use smearor_commons_geometry::Vec2;
 use smearor_commons_layout::Seat;
 use smearor_commons_layout::SeatPose;
+use smearor_commons_layout::TableAnchor;
+use smearor_commons_layout::TableCorner;
 use smearor_commons_layout::TableSide;
 use smearor_commons_layout::View;
 use std::cell::RefCell;
@@ -110,12 +112,22 @@ const SEAT_COLORS: [(f64, f64, f64); 4] = [
 /// (0 = left/top end), `MARKER_INSET` inside the window - the same
 /// edge-point rule the daemon GUI's seat overlay uses.
 fn marker_position(seat: &Seat, width: f64, height: f64) -> (f64, f64) {
-    let offset = seat.offset.unwrap_or(Fraction::HALF).as_f64();
-    match seat.side {
-        TableSide::Bottom => (width * offset, height - MARKER_INSET),
-        TableSide::Left => (MARKER_INSET, height * offset),
-        TableSide::Top => (width * offset, MARKER_INSET),
-        TableSide::Right => (width - MARKER_INSET, height * offset),
+    match seat.anchor {
+        TableAnchor::Side(side) => {
+            let offset = seat.offset.unwrap_or(Fraction::HALF).as_f64();
+            match side {
+                TableSide::Bottom => (width * offset, height - MARKER_INSET),
+                TableSide::Left => (MARKER_INSET, height * offset),
+                TableSide::Top => (width * offset, MARKER_INSET),
+                TableSide::Right => (width - MARKER_INSET, height * offset),
+            }
+        }
+        TableAnchor::Corner(TableCorner::BottomLeft) => (MARKER_INSET, height - MARKER_INSET),
+        TableAnchor::Corner(TableCorner::BottomRight) => {
+            (width - MARKER_INSET, height - MARKER_INSET)
+        }
+        TableAnchor::Corner(TableCorner::TopLeft) => (MARKER_INSET, MARKER_INSET),
+        TableAnchor::Corner(TableCorner::TopRight) => (width - MARKER_INSET, MARKER_INSET),
     }
 }
 
@@ -190,11 +202,23 @@ fn draw_seat(
     let _ = cr.stroke();
 
     // Seat name, tucked toward the window's inside.
-    let (tx, ty) = match seat.pose.seat.side {
-        TableSide::Bottom => (x, y - MARKER_RADIUS - 8.0),
-        TableSide::Left => (x + MARKER_RADIUS + 8.0, y + 4.0),
-        TableSide::Top => (x, y + MARKER_RADIUS + 16.0),
-        TableSide::Right => (x - MARKER_RADIUS - 8.0, y + 4.0),
+    let (tx, ty) = match seat.pose.seat.anchor {
+        TableAnchor::Side(TableSide::Bottom) => (x, y - MARKER_RADIUS - 8.0),
+        TableAnchor::Side(TableSide::Left) => (x + MARKER_RADIUS + 8.0, y + 4.0),
+        TableAnchor::Side(TableSide::Top) => (x, y + MARKER_RADIUS + 16.0),
+        TableAnchor::Side(TableSide::Right) => (x - MARKER_RADIUS - 8.0, y + 4.0),
+        TableAnchor::Corner(TableCorner::BottomLeft) => {
+            (x + MARKER_RADIUS + 8.0, y - MARKER_RADIUS)
+        }
+        TableAnchor::Corner(TableCorner::BottomRight) => {
+            (x - MARKER_RADIUS - 8.0, y - MARKER_RADIUS)
+        }
+        TableAnchor::Corner(TableCorner::TopLeft) => {
+            (x + MARKER_RADIUS + 8.0, y + MARKER_RADIUS + 12.0)
+        }
+        TableAnchor::Corner(TableCorner::TopRight) => {
+            (x - MARKER_RADIUS - 8.0, y + MARKER_RADIUS + 12.0)
+        }
     };
     let name = seat.name.to_string();
     if let Ok(extents) = cr.text_extents(&name) {
@@ -628,7 +652,7 @@ fn seat_label(seat: Option<Seat>, roster: &[TableTopSeat]) -> String {
                 .offset
                 .map(|offset| format!("{:.2}", offset.as_f64()))
                 .unwrap_or_else(|| "-".to_string());
-            format!("Seat: {}@{offset}", seat.side)
+            format!("Seat: {}@{offset}", seat.anchor)
         }
     }
 }
@@ -638,7 +662,7 @@ fn roster_label(seats: &[TableTopSeat]) -> String {
     seats
         .iter()
         .map(|seat| {
-            let side = format!("{}", seat.pose.seat.side);
+            let side = format!("{}", seat.pose.seat.anchor);
             let offset = seat
                 .pose
                 .seat

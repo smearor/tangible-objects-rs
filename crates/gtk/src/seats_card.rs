@@ -52,7 +52,10 @@ use smearor_commons_geometry::Rotation;
 use smearor_commons_geometry::RotationRad;
 use smearor_commons_geometry::Vec2;
 use smearor_commons_layout::SeatPose;
+use smearor_commons_layout::TableAnchor;
+use smearor_commons_layout::TableCorner;
 use smearor_commons_layout::TableSide;
+use tangible_objects_model::CORNER_SNAP;
 use tangible_objects_model::Calibration;
 use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::Owner;
@@ -450,11 +453,23 @@ pub fn create_seats_card(
                 })
                 .unwrap_or_else(|| fl!(language_loader(), "seat-virtual"));
             row.profile.set_label(&profile);
-            row.side.set_label(&match seat.pose.seat.side {
-                TableSide::Bottom => fl!(language_loader(), "side-bottom"),
-                TableSide::Left => fl!(language_loader(), "side-left"),
-                TableSide::Top => fl!(language_loader(), "side-top"),
-                TableSide::Right => fl!(language_loader(), "side-right"),
+            row.side.set_label(&match seat.pose.seat.anchor {
+                TableAnchor::Side(TableSide::Bottom) => fl!(language_loader(), "side-bottom"),
+                TableAnchor::Side(TableSide::Left) => fl!(language_loader(), "side-left"),
+                TableAnchor::Side(TableSide::Top) => fl!(language_loader(), "side-top"),
+                TableAnchor::Side(TableSide::Right) => fl!(language_loader(), "side-right"),
+                TableAnchor::Corner(TableCorner::BottomLeft) => {
+                    fl!(language_loader(), "corner-bottom-left")
+                }
+                TableAnchor::Corner(TableCorner::BottomRight) => {
+                    fl!(language_loader(), "corner-bottom-right")
+                }
+                TableAnchor::Corner(TableCorner::TopLeft) => {
+                    fl!(language_loader(), "corner-top-left")
+                }
+                TableAnchor::Corner(TableCorner::TopRight) => {
+                    fl!(language_loader(), "corner-top-right")
+                }
             });
             row.fraction.set_label(
                 &seat
@@ -711,7 +726,7 @@ fn add_positioning_card(
         let state_center = state.clone();
         rotate_center.connect_clicked(move |_| {
             rotate_seat(&state_center, seat, |pose| {
-                pose.seat.side.to_quarter_turn().to_rotation_rad()
+                pose.seat.anchor.rotation().to_rotation_rad()
             });
         });
     }
@@ -839,7 +854,13 @@ fn card_seat_pose(
         .unmap(geometry.position.0 + Vec2::<Pixels>::new(angle.cos() * 10.0, angle.sin() * 10.0))
         + origin;
     let orientation = RotationRad::new((probe.y - center.y).atan2(probe.x - center.x));
-    SeatPose::from_position(center, *bounds, orientation)
+    let pose = SeatPose::from_position(center, *bounds, orientation);
+    // Within `CORNER_SNAP` of a corner the seat re-anchors to it and
+    // faces the 45-degree diagonal instead of the edge.
+    SeatPose::new(
+        pose.seat.corner_snapped(CORNER_SNAP),
+        pose.corner_snapped_orientation(CORNER_SNAP),
+    )
 }
 
 /// The seat's radial orientation mapped into screen space - the same

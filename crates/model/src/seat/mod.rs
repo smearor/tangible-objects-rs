@@ -9,6 +9,14 @@
 //! are *places*, not people: who sits there stays in the
 //! application's domain.
 
+use smearor_commons_geometry::Fraction;
+
+/// Snap radius for [`smearor_commons_layout::Seat::corner_snapped`],
+/// as a fraction of the table edge: a seat derived within this
+/// distance of a corner re-anchors to it (`TableAnchor::Corner`) and
+/// faces the diagonal instead of the edge.
+pub const CORNER_SNAP: Fraction = Fraction::new(0.125);
+
 mod add_seat_result;
 mod claim_seat_session_result;
 mod release_seat_session_result;

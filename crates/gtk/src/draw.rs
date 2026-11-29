@@ -16,6 +16,7 @@ use smearor_commons_geometry::RotationRad;
 use smearor_commons_geometry::Size;
 use smearor_commons_geometry::Vec2;
 use smearor_commons_layout::Seat;
+use smearor_commons_layout::TableAnchor;
 use smearor_commons_layout::TableSide;
 use tangible_objects_model::Calibration;
 use tangible_objects_model::DisplayRotation;
@@ -382,17 +383,23 @@ fn field_screen_region(set: &FieldSet, field: &tangible_objects_model::Field) ->
 }
 
 /// The seat's anchor point on the surface edge in millimeters - the
-/// inverse of `Seat::from_position`: `side` picks the edge, `offset`
-/// (`HALF` when unpinned) the fraction along it. Used for virtual
-/// and absent seats, whose organizational pose is all that remains.
+/// inverse of `Seat::from_position`: a `Side` anchor picks the edge
+/// and `offset` (`HALF` when unpinned) the fraction along it, a
+/// `Corner` anchor is the corner point itself. Used for virtual and
+/// absent seats, whose organizational pose is all that remains.
 pub(crate) fn seat_edge_position(seat: &Seat, bounds: &Rect<Millimeters>) -> Vec2<Millimeters> {
-    let offset = seat.offset.unwrap_or(Fraction::HALF).as_f64();
     let (min, size) = (bounds.min, bounds.size);
-    match seat.side {
-        TableSide::Bottom => Vec2::new(min.x + size.x * offset, min.y + size.y),
-        TableSide::Left => Vec2::new(min.x, min.y + size.y * offset),
-        TableSide::Top => Vec2::new(min.x + size.x * offset, min.y),
-        TableSide::Right => Vec2::new(min.x + size.x, min.y + size.y * offset),
+    match seat.anchor {
+        TableAnchor::Side(side) => {
+            let offset = seat.offset.unwrap_or(Fraction::HALF).as_f64();
+            match side {
+                TableSide::Bottom => Vec2::new(min.x + size.x * offset, min.y + size.y),
+                TableSide::Left => Vec2::new(min.x, min.y + size.y * offset),
+                TableSide::Top => Vec2::new(min.x + size.x * offset, min.y),
+                TableSide::Right => Vec2::new(min.x + size.x, min.y + size.y * offset),
+            }
+        }
+        TableAnchor::Corner(corner) => corner.origin(*bounds),
     }
 }
 

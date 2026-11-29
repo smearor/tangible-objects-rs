@@ -93,7 +93,9 @@ impl Calibration {
     /// The virtual seat pose a touch at `pos` implies: the nearest
     /// calibrated edge carries it, the touch's fraction along that
     /// edge pins `offset`, and the seat faces the table's inside
-    /// ([`TableSide`]'s canonical orientation).
+    /// ([`TableSide`]'s canonical orientation). Within
+    /// [`crate::CORNER_SNAP`] of a corner the seat re-anchors to it and
+    /// faces the diagonal instead.
     pub fn seat_pose_at(&self, pos: Vec2<Millimeters>) -> SeatPose {
         let bounds = Rect::new(
             Vec2::<Millimeters>::ZERO,
@@ -104,9 +106,13 @@ impl Calibration {
             TableSide::Bottom | TableSide::Top => Fraction::new(pos.x / self.width_mm().as_f64()),
             TableSide::Left | TableSide::Right => Fraction::new(pos.y / self.height_mm().as_f64()),
         };
-        SeatPose::new(
+        let pose = SeatPose::new(
             Seat::at(side, offset.clamped()),
             side.to_quarter_turn().to_rotation_rad(),
+        );
+        SeatPose::new(
+            pose.seat.corner_snapped(crate::CORNER_SNAP),
+            pose.corner_snapped_orientation(crate::CORNER_SNAP),
         )
     }
 

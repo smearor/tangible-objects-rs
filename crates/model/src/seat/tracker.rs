@@ -547,7 +547,7 @@ mod tests {
             .seats[0];
         assert_eq!(seat.state, SeatMarkerState::Anchored);
         assert_eq!(seat.tangible, Some(TangibleId::new(7)));
-        assert_eq!(seat.pose.seat.side, TableSide::Bottom);
+        assert_eq!(seat.pose.seat.side(), Some(TableSide::Bottom));
         assert_eq!(seat.pose.orientation, RotationRad::new(0.5));
     }
 

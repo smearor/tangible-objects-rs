@@ -3,8 +3,10 @@
 //! (TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md).
 //!
 //! `SeatPose` has no `zvariant::Type` impl - it travels as the flat
-//! `(side, offset, orientation)` triple: `side` indexes
-//! `TableSide::ALL` order (0 bottom, 1 left, 2 top, 3 right), a `NaN`
+//! `(anchor, offset, orientation)` triple: `anchor` indexes
+//! `TableSide::ALL` order (0 bottom, 1 left, 2 top, 3 right) for edge
+//! seats and `TableCorner::ALL` order offset by 4 (4 bottom-right,
+//! 5 bottom-left, 6 top-left, 7 top-right) for corner seats, a `NaN`
 //! `offset` means the edge center (`offset: None`), `orientation` is
 //! the free radial angle in radians.
 
@@ -12,6 +14,8 @@ use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::RotationRad;
 use smearor_commons_layout::Seat;
 use smearor_commons_layout::SeatPose;
+use smearor_commons_layout::TableAnchor;
+use smearor_commons_layout::TableCorner;
 use smearor_commons_layout::TableSide;
 use tangible_objects_model::Owner;
 use tangible_objects_model::PatternId;
@@ -30,15 +34,21 @@ const MARKER_KEEP: u32 = 0;
 const MARKER_SET: u32 = 1;
 const MARKER_CLEAR: u32 = 2;
 
-/// Rebuilds the wire `(side, offset, orientation)` triple into a
+/// Rebuilds the wire `(anchor, offset, orientation)` triple into a
 /// [`SeatPose`] - see the module docs for the encoding.
-fn build_pose(side: u32, offset: f64, orientation: f64) -> fdo::Result<SeatPose> {
-    let side = *TableSide::ALL
-        .get(side as usize)
-        .ok_or_else(|| fdo::Error::InvalidArgs(format!("side must be 0..=3, got {side}")))?;
+fn build_pose(anchor: u32, offset: f64, orientation: f64) -> fdo::Result<SeatPose> {
+    let anchor = if anchor < TableSide::ALL.len() as u32 {
+        TableAnchor::Side(TableSide::ALL[anchor as usize])
+    } else if anchor < (TableSide::ALL.len() + TableCorner::ALL.len()) as u32 {
+        TableAnchor::Corner(TableCorner::ALL[anchor as usize - TableSide::ALL.len()])
+    } else {
+        return Err(fdo::Error::InvalidArgs(format!(
+            "anchor must be 0..=7, got {anchor}"
+        )));
+    };
     Ok(SeatPose::new(
         Seat {
-            side,
+            anchor,
             offset: (!offset.is_nan()).then_some(Fraction::new(offset)),
         },
         RotationRad::new(orientation),
@@ -118,13 +128,13 @@ pub(crate) async fn add_seat(
     has_marker: bool,
     marker: PatternId,
     has_pose: bool,
-    side: u32,
+    anchor: u32,
     offset: f64,
     orientation: f64,
     header: &Header<'_>,
 ) -> fdo::Result<u32> {
     let pose = has_pose
-        .then(|| build_pose(side, offset, orientation))
+        .then(|| build_pose(anchor, offset, orientation))
         .transpose()?;
     let (command, rx) = ControlCommand::add_seat(
         session,
@@ -163,7 +173,7 @@ pub(crate) async fn update_seat(
     marker_action: u32,
     marker: PatternId,
     has_pose: bool,
-    side: u32,
+    anchor: u32,
     offset: f64,
     orientation: f64,
     header: &Header<'_>,
@@ -179,7 +189,7 @@ pub(crate) async fn update_seat(
         }
     };
     let pose = has_pose
-        .then(|| build_pose(side, offset, orientation))
+        .then(|| build_pose(anchor, offset, orientation))
         .transpose()?;
     let name = (!name.as_str().is_empty()).then_some(name);
     let (command, rx) = ControlCommand::update_seat(
