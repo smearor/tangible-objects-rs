@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 340" font-family="'Source Code Pro',ui-monospace,monospace">
+  <rect width="660" height="340" rx="14" fill="#0a0e16" stroke="#1c2433"/>
+
+  <text x="330" y="34" fill="#8b98ad" font-size="11" letter-spacing="2" text-anchor="middle">SPELL — two-finger stroke inside its corridor</text>
+
+  <!-- finger 1: template polyline + corridor + drawn stroke -->
+  <g>
+    <!-- corridor band around template -->
+    <polyline points="140,90 220,170 180,260" fill="none" stroke="#00a1e4" stroke-width="24" opacity="0.12" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- template -->
+    <polyline points="140,90 220,170 180,260" fill="none" stroke="#00a1e4" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <!-- actual drawn stroke (wiggly, inside corridor) -->
+    <path d="M 146 96 C 170 118, 196 140, 214 164 C 206 190, 190 230, 176 256" fill="none" stroke="#04e762" stroke-width="2.5"/>
+    <circle cx="146" cy="96" r="5" fill="#04e762"/>
+    <circle cx="176" cy="256" r="5" fill="#04e762"/>
+    <text x="170" y="82" fill="#00a1e4" font-size="9" text-anchor="middle">finger 1 template</text>
+    <text x="230" y="230" fill="#04e762" font-size="9">drawn stroke</text>
+    <text x="120" y="290" fill="#00a1e4" font-size="9">corridor = 12 mm</text>
+  </g>
+
+  <!-- finger 2: mirrored template -->
+  <g>
+    <polyline points="420,90 340,170 380,260" fill="none" stroke="#dc0073" stroke-width="24" opacity="0.12" stroke-linejoin="round" stroke-linecap="round"/>
+    <polyline points="420,90 340,170 380,260" fill="none" stroke="#dc0073" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <path d="M 414 94 C 390 116, 366 142, 346 168 C 356 196, 372 232, 384 258" fill="none" stroke="#04e762" stroke-width="2.5"/>
+    <circle cx="414" cy="94" r="5" fill="#04e762"/>
+    <circle cx="384" cy="258" r="5" fill="#04e762"/>
+    <text x="390" y="82" fill="#dc0073" font-size="9" text-anchor="middle">finger 2 template</text>
+  </g>
+
+  <!-- scoring annotation -->
+  <rect x="500" y="110" width="130" height="96" rx="8" fill="#10151f" stroke="#1c2433"/>
+  <text x="565" y="130" fill="#8b98ad" font-size="9" text-anchor="middle">episode scoring</text>
+  <text x="565" y="150" fill="#eef2f8" font-size="9" text-anchor="middle">Fréchet distance</text>
+  <text x="565" y="166" fill="#eef2f8" font-size="9" text-anchor="middle">per stroke ≤ corridor</text>
+  <text x="565" y="188" fill="#f5b700" font-size="9" text-anchor="middle">scale_invariant</text>
+  <text x="565" y="202" fill="#f5b700" font-size="9" text-anchor="middle">normalize first</text>
+
+  <!-- arming note -->
+  <text x="565" y="240" fill="#8b98ad" font-size="9" text-anchor="middle">an armed episode</text>
+  <text x="565" y="254" fill="#8b98ad" font-size="9" text-anchor="middle">consumes its contacts —</text>
+  <text x="565" y="268" fill="#8b98ad" font-size="9" text-anchor="middle">the stroke never taps</text>
+
+  <text x="330" y="322" fill="#8b98ad" font-size="9" text-anchor="middle">the daemon detects the shape — your application decides what it means</text>
+</svg>

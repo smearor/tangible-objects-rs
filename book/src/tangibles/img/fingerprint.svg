@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 340" font-family="'Source Code Pro',ui-monospace,monospace">
+  <rect width="660" height="340" rx="14" fill="#0a0e16" stroke="#1c2433"/>
+
+  <text x="330" y="34" fill="#8b98ad" font-size="11" letter-spacing="2" text-anchor="middle">PIN GEOMETRY — the sorted distance fingerprint</text>
+
+  <!-- figure: three conductive pins on a 3D-printed foot -->
+  <circle cx="180" cy="110" r="7" fill="#00a1e4"/>
+  <circle cx="120" cy="230" r="7" fill="#00a1e4"/>
+  <circle cx="255" cy="235" r="7" fill="#00a1e4"/>
+
+  <!-- foot silhouette -->
+  <polygon points="180,110 120,230 255,235" fill="none" stroke="#00a1e4" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.6"/>
+
+  <!-- pairwise distances -->
+  <line x1="180" y1="110" x2="120" y2="230" stroke="#f5b700" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <line x1="180" y1="110" x2="255" y2="235" stroke="#04e762" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <line x1="120" y1="230" x2="255" y2="235" stroke="#dc0073" stroke-width="1.5" stroke-dasharray="6 4"/>
+
+  <!-- distance labels on the edges -->
+  <rect x="112" y="158" width="52" height="18" rx="4" fill="#10151f" stroke="#1c2433"/>
+  <text x="138" y="171" fill="#f5b700" font-size="9.5" text-anchor="middle">34.1 mm</text>
+  <rect x="200" y="158" width="52" height="18" rx="4" fill="#10151f" stroke="#1c2433"/>
+  <text x="226" y="171" fill="#04e762" font-size="9.5" text-anchor="middle">50.2 mm</text>
+  <rect x="150" y="246" width="52" height="18" rx="4" fill="#10151f" stroke="#1c2433"/>
+  <text x="176" y="259" fill="#dc0073" font-size="9.5" text-anchor="middle">36.8 mm</text>
+
+  <!-- pin labels -->
+  <text x="180" y="96" fill="#9aa7bd" font-size="9" text-anchor="middle">pin 0</text>
+  <text x="100" y="244" fill="#9aa7bd" font-size="9" text-anchor="end">pin 1</text>
+  <text x="270" y="248" fill="#9aa7bd" font-size="9">pin 2</text>
+
+  <!-- fingerprint vector -->
+  <rect x="370" y="95" width="240" height="60" rx="8" fill="#10151f" stroke="#00a1e4" stroke-width="1.5"/>
+  <text x="490" y="118" fill="#8b98ad" font-size="9" text-anchor="middle">fingerprint — sorted distances</text>
+  <text x="490" y="140" fill="#eef2f8" font-size="13" text-anchor="middle">[ 34.1, 36.8, 50.2 ]</text>
+
+  <!-- invariance arrows -->
+  <path d="M 380 190 C 420 230, 430 250, 480 262" stroke="#89fc00" stroke-width="1.5" fill="none" marker-end="url(#fp-arrow)"/>
+  <path d="M 360 200 C 330 240, 350 260, 400 268" stroke="#89fc00" stroke-width="1.5" fill="none" stroke-dasharray="4 4" opacity="0.6" marker-end="url(#fp-arrow)"/>
+
+  <defs>
+    <marker id="fp-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <polygon points="0,0 7,3 0,6" fill="#89fc00"/>
+    </marker>
+  </defs>
+
+  <!-- transformed copies -->
+  <g transform="translate(430 210) rotate(140) scale(0.5)" opacity="0.9">
+    <polygon points="180,110 120,230 255,235" fill="none" stroke="#00a1e4" stroke-width="2.4" stroke-dasharray="10 8"/>
+    <circle cx="180" cy="110" r="12" fill="#00a1e4"/>
+    <circle cx="120" cy="230" r="12" fill="#00a1e4"/>
+    <circle cx="255" cy="235" r="12" fill="#00a1e4"/>
+  </g>
+  <text x="560" y="300" fill="#89fc00" font-size="9" text-anchor="middle">translation · rotation</text>
+  <text x="560" y="314" fill="#89fc00" font-size="9" text-anchor="middle">invariant</text>
+
+  <!-- tolerance note -->
+  <text x="330" y="322" fill="#8b98ad" font-size="9" text-anchor="middle">measured distances must sit within tolerance[i] of the fingerprint — per-index or scalar</text>
+</svg>
