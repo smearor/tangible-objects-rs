@@ -46,8 +46,8 @@ impl From<TrackingId> for i32 {
 async_graphql::scalar!(TrackingId);
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for TrackingId {
-    const SIGNATURE: &'static zvariant::Signature = <i32 as zvariant::Type>::SIGNATURE;
+impl zbus::Type for TrackingId {
+    const SIGNATURE: &'static zbus::Signature = <i32 as zbus::Type>::SIGNATURE;
 }
 
 impl Display for TrackingId {

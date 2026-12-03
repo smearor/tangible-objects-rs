@@ -57,7 +57,7 @@ impl TouchDevice {
                 let name = device.name().unwrap_or("(unknown)").to_string();
                 let is_multitouch = device
                     .supported_absolute_axes()
-                    .map(|axes| axes.contains(evdev::AbsoluteAxisType::ABS_MT_SLOT))
+                    .map(|axes| axes.contains(evdev::AbsoluteAxisCode::ABS_MT_SLOT))
                     .unwrap_or(false);
                 entries.push(DeviceEntry {
                     path,

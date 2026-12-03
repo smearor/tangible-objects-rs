@@ -2,7 +2,6 @@
 //! ticker drains keyboard input and keeps the canvas fresh (TUI.md).
 
 use std::collections::HashMap;
-use std::io;
 use std::time::Duration;
 
 use crossterm::event;
@@ -111,7 +110,7 @@ impl App {
         loop {
             terminal
                 .draw(|frame| view::draw(frame, self))
-                .map_err(io_to_client)?;
+                .map_err(|e| ClientError::Protocol(e.to_string()))?;
             tokio::select! {
                 event = events.next() => {
                     match event {
@@ -365,10 +364,4 @@ impl App {
     pub fn status(&self) -> &str {
         &self.status
     }
-}
-
-/// Maps an `io::Error` into the client error type (terminal draw
-/// failures surface like transport failures).
-fn io_to_client(e: io::Error) -> ClientError {
-    ClientError::Protocol(e.to_string())
 }

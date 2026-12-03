@@ -116,9 +116,9 @@ impl Display for PinCount {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for PinCount {
+impl zbus::Type for PinCount {
     /// Marshals as `u64` like the backing `usize`.
-    const SIGNATURE: &'static zvariant::Signature = <u64 as zvariant::Type>::SIGNATURE;
+    const SIGNATURE: &'static zbus::Signature = <u64 as zbus::Type>::SIGNATURE;
 }
 
 #[cfg(feature = "async-graphql")]

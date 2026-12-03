@@ -6,7 +6,7 @@
 //! zbus generates one `Interface` impl per `#[interface]` block, so
 //! the methods of `org.tangibleobjects.Engine1` cannot be split
 //! across impl blocks - delegation keeps the file readable instead.
-//! The NewType arguments are wire-transparent: `zvariant::Type`
+//! The NewType arguments are wire-transparent: `zbus::Type`
 //! maps them onto the same `s`/`u`/`t`/`d` signatures the plain
 //! string/integer args produced before.
 

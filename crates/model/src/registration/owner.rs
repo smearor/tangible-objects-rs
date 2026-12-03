@@ -60,8 +60,8 @@ impl Display for Owner {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for Owner {
-    const SIGNATURE: &'static zvariant::Signature = <String as zvariant::Type>::SIGNATURE;
+impl zbus::Type for Owner {
+    const SIGNATURE: &'static zbus::Signature = <String as zbus::Type>::SIGNATURE;
 }
 
 #[cfg(feature = "async-graphql")]

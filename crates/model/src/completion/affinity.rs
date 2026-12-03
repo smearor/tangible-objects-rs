@@ -51,8 +51,8 @@ impl Display for AffinityFactor {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for AffinityFactor {
-    const SIGNATURE: &'static zvariant::Signature = <f64 as zvariant::Type>::SIGNATURE;
+impl zbus::Type for AffinityFactor {
+    const SIGNATURE: &'static zbus::Signature = <f64 as zbus::Type>::SIGNATURE;
 }
 
 #[cfg(feature = "async-graphql")]

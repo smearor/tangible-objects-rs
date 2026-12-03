@@ -28,12 +28,12 @@ pub const OBJECT_PATH: &str = "/org/tangibleobjects/Engine";
 /// events as signals until the device loop stops.
 pub async fn serve(handle: EngineHandle) -> zbus::Result<()> {
     let owner_sessions: OwnerSessions = Default::default();
-    let connection = connection::Builder::session()?
-        .name(BUS_NAME)?
+    let connection = connection::Builder::session()
+        .name(BUS_NAME)
         .serve_at(
             OBJECT_PATH,
             EngineService::new(handle.clone(), owner_sessions.clone()),
-        )?
+        )
         .build()
         .await?;
     info!(

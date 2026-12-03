@@ -63,6 +63,6 @@ impl Display for PatternId {
 async_graphql::scalar!(PatternId);
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for PatternId {
-    const SIGNATURE: &'static zvariant::Signature = <u32 as zvariant::Type>::SIGNATURE;
+impl zbus::Type for PatternId {
+    const SIGNATURE: &'static zbus::Signature = <u32 as zbus::Type>::SIGNATURE;
 }

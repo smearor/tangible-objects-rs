@@ -140,8 +140,8 @@ impl TrackedTangible {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for TrackedTangible {
-    const SIGNATURE: &'static zvariant::Signature = &zvariant::signature!("(uusddd)");
+impl zbus::Type for TrackedTangible {
+    const SIGNATURE: &'static zbus::Signature = &zbus::signature!("(uusddd)");
 }
 
 #[cfg(feature = "cynic")]

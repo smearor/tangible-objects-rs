@@ -33,10 +33,10 @@ pub struct TangibleSetState {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for TangibleSetState {
+impl zbus::Type for TangibleSetState {
     /// Flat `(id, name, mandatory, additional, active)` - matches the
     /// `#[serde(flatten)]` field order.
-    const SIGNATURE: &'static zvariant::Signature = &zvariant::signature!("(usaauaub)");
+    const SIGNATURE: &'static zbus::Signature = &zbus::signature!("(usaauaub)");
 }
 
 impl<'de> Deserialize<'de> for TangibleSetState {

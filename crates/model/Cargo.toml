@@ -23,7 +23,7 @@ mcp = [
     "smearor-commons-layout/schemars",
 ]
 zbus = [
-    "dep:zvariant",
+    "dep:zbus",
     "smearor-commons-geometry/zbus",
     "smearor-commons-layout/zbus",
 ]
@@ -41,7 +41,7 @@ smearor-commons-timing.workspace = true
 serde_json = { workspace = true, optional = true }
 thiserror.workspace = true
 toml.workspace = true
-zvariant = { workspace = true, optional = true }
+zbus = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

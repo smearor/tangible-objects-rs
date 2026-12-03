@@ -66,8 +66,8 @@ impl Display for DeadZoneName {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for DeadZoneName {
-    const SIGNATURE: &'static zvariant::Signature = <String as zvariant::Type>::SIGNATURE;
+impl zbus::Type for DeadZoneName {
+    const SIGNATURE: &'static zbus::Signature = <String as zbus::Type>::SIGNATURE;
 }
 
 #[cfg(feature = "async-graphql")]

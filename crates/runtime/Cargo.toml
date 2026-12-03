@@ -12,7 +12,7 @@ description = "Shared runtime: event distribution, snapshots and control channel
 [features]
 async-graphql = ["dep:async-graphql", "tangible-objects-model/async-graphql"]
 gui = []
-zbus = ["dep:zvariant", "tangible-objects-model/zbus"]
+zbus = ["dep:zbus", "tangible-objects-model/zbus"]
 
 [dependencies]
 async-graphql = { workspace = true, optional = true }
@@ -26,4 +26,4 @@ smearor-commons-layout.workspace = true
 smearor-commons-timing.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-zvariant = { workspace = true, optional = true }
+zbus = { workspace = true, optional = true }

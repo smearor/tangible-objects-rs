@@ -75,6 +75,6 @@ impl Display for PatternTolerance {
 async_graphql::scalar!(PatternTolerance);
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for PatternTolerance {
-    const SIGNATURE: &'static zvariant::Signature = <f64 as zvariant::Type>::SIGNATURE;
+impl zbus::Type for PatternTolerance {
+    const SIGNATURE: &'static zbus::Signature = <f64 as zbus::Type>::SIGNATURE;
 }

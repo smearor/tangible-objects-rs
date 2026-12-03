@@ -1597,7 +1597,7 @@ is meaningless there - and faces diagonally into the surface (see
 [`TableCorner::diagonal`]). Which *user* sits there stays consumer
 domain.
 
-No `zvariant::Type` impl: `Option<Fraction>` has no D-Bus signature
+No `zbus::Type` impl: `Option<Fraction>` has no D-Bus signature
 (the format knows no nullable) - wire consumers transport a seat as
 a `(TableAnchor, f64)` pair with `NaN` for an unpinned offset.
 """
@@ -1645,7 +1645,7 @@ is meaningless there - and faces diagonally into the surface (see
 [`TableCorner::diagonal`]). Which *user* sits there stays consumer
 domain.
 
-No `zvariant::Type` impl: `Option<Fraction>` has no D-Bus signature
+No `zbus::Type` impl: `Option<Fraction>` has no D-Bus signature
 (the format knows no nullable) - wire consumers transport a seat as
 a `(TableAnchor, f64)` pair with `NaN` for an unpinned offset.
 """
@@ -1702,7 +1702,7 @@ instead of the edge's `QuarterTurn` - that is what makes corner
 seats usable.
 
 Technical like `Seat`: which *user* sits there stays consumer
-domain. No `zvariant::Type` impl - a `SeatPose` travels D-Bus as a
+domain. No `zbus::Type` impl - a `SeatPose` travels D-Bus as a
 `(TableSide, f64, f64)` triple with `NaN` for an unpinned offset
 (see [`Seat`]).
 """
@@ -1732,7 +1732,7 @@ instead of the edge's `QuarterTurn` - that is what makes corner
 seats usable.
 
 Technical like `Seat`: which *user* sits there stays consumer
-domain. No `zvariant::Type` impl - a `SeatPose` travels D-Bus as a
+domain. No `zbus::Type` impl - a `SeatPose` travels D-Bus as a
 `(TableSide, f64, f64)` triple with `NaN` for an unpinned offset
 (see [`Seat`]).
 """

@@ -2,7 +2,7 @@
 //! `release_seat_session`, `add_seat`, `update_seat`, `remove_seat`
 //! (TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md).
 //!
-//! `SeatPose` has no `zvariant::Type` impl - it travels as the flat
+//! `SeatPose` has no `zbus::Type` impl - it travels as the flat
 //! `(anchor, offset, orientation)` triple: `anchor` indexes
 //! `TableSide::ALL` order (0 bottom, 1 left, 2 top, 3 right) for edge
 //! seats and `TableCorner::ALL` order offset by 4 (4 bottom-right,

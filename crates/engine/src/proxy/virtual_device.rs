@@ -4,7 +4,6 @@ use evdev::InputEvent;
 use evdev::PropType;
 use evdev::UinputAbsSetup;
 use evdev::uinput::VirtualDevice;
-use evdev::uinput::VirtualDeviceBuilder;
 
 use crate::EngineError;
 
@@ -25,7 +24,7 @@ impl VirtualTouchscreen {
         let mut properties = AttributeSet::<PropType>::from_iter(source.properties().iter());
         properties.insert(PropType::DIRECT);
 
-        let mut builder = VirtualDeviceBuilder::new()?
+        let mut builder = VirtualDevice::builder()?
             .name(source.name().unwrap_or("tangible-objects touchscreen"))
             .input_id(source.input_id())
             .with_properties(&properties)?;

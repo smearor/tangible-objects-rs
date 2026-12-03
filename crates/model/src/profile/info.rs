@@ -62,8 +62,8 @@ fn default_enabled() -> bool {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for ProfileInfo {
-    const SIGNATURE: &'static zvariant::Signature = &zvariant::signature!("(ustsbtsb)");
+impl zbus::Type for ProfileInfo {
+    const SIGNATURE: &'static zbus::Signature = &zbus::signature!("(ustsbtsb)");
 }
 
 impl From<&TangiblePattern> for ProfileInfo {

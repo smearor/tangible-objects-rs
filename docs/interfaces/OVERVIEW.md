@@ -88,7 +88,7 @@ Read-only snapshots under `tangible://`: `tangible://tangibles`,
   and drops the caller's session registrations on exit
   ([`../profile/REGISTRATION.md`](../profile/REGISTRATION.md)).
 - `lifecycle_event` carries the `LifecycleEvent` as a JSON string.
-- Structured types use `zvariant::Type` signatures; `device_info`/
+- Structured types use `zbus::Type` signatures; `device_info`/
   `recording_status` return key-value lists.
 
 ## Clients

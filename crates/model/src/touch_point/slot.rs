@@ -38,8 +38,8 @@ impl From<TouchPointSlot> for u32 {
 async_graphql::scalar!(TouchPointSlot);
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for TouchPointSlot {
-    const SIGNATURE: &'static zvariant::Signature = <u32 as zvariant::Type>::SIGNATURE;
+impl zbus::Type for TouchPointSlot {
+    const SIGNATURE: &'static zbus::Signature = <u32 as zbus::Type>::SIGNATURE;
 }
 
 impl Display for TouchPointSlot {

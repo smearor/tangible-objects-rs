@@ -76,11 +76,7 @@ impl From<&evdev::InputEvent> for RawEvent {
 #[cfg(feature = "evdev")]
 impl From<&RawEvent> for evdev::InputEvent {
     fn from(raw: &RawEvent) -> Self {
-        Self::new(
-            evdev::EventType(u16::from(raw.event_type)),
-            raw.code.as_u16(),
-            raw.value,
-        )
+        Self::new(u16::from(raw.event_type), raw.code.as_u16(), raw.value)
     }
 }
 

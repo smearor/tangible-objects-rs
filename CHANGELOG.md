@@ -43,6 +43,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tracing init via `smearor_commons_daemon::init_tracing`; the daemon
   reports `READY=1` after interface spawn and feeds the systemd
   watchdog per device-loop iteration (`WatchdogSec` units only).
+- Dependency upgrades: `toml` 1.2, `evdev` 0.13 (`InputEvent::new`
+  takes raw `u16`s, `AbsoluteAxisType` → `AbsoluteAxisCode`,
+  `VirtualDevice::builder()`), `zbus` 6.6 — zvariant was merged into
+  zbus, so `Type`/`Signature`/`signature!` move to `zbus::*` and the
+  `service`/`proxy` features are opt-in; `connection::Builder` is
+  infallible until `build()`; `tabled` 0.22, `ratatui` 0.30 (draw
+  errors are `B::Error`), `crossterm` 0.29.
 - XDG path resolution via `smearor-commons-xdg`
   (`AppDirs::new("tangible-objects")`): daemon completion config +
   runtime store (`profiles.d`, `fields.d`, `dead_zones.d`, `spells.d`,

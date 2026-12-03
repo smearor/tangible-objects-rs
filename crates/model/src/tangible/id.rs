@@ -57,6 +57,6 @@ impl Display for TangibleId {
 async_graphql::scalar!(TangibleId);
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for TangibleId {
-    const SIGNATURE: &'static zvariant::Signature = <u32 as zvariant::Type>::SIGNATURE;
+impl zbus::Type for TangibleId {
+    const SIGNATURE: &'static zbus::Signature = <u32 as zbus::Type>::SIGNATURE;
 }

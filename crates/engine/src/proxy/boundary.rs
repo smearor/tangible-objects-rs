@@ -121,7 +121,7 @@ impl EmitBoundary {
             }
             if had_contact {
                 out.push(InputEvent::new(
-                    evdev::EventType(u16::from(EventType::Key)),
+                    u16::from(EventType::Key),
                     BTN_TOUCH.as_u16(),
                     0,
                 ));

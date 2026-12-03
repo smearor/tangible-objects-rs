@@ -56,8 +56,8 @@ impl Display for RecordLabel {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for RecordLabel {
-    const SIGNATURE: &'static zvariant::Signature = <String as zvariant::Type>::SIGNATURE;
+impl zbus::Type for RecordLabel {
+    const SIGNATURE: &'static zbus::Signature = <String as zbus::Type>::SIGNATURE;
 }
 
 #[cfg(feature = "async-graphql")]

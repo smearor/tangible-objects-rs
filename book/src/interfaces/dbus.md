@@ -43,7 +43,7 @@ JSON into `tangible_objects_model::LifecycleEvent` (or the flat
 
 ## Conventions
 
-- Structured types use `zvariant::Type` signatures; `device_info`/
+- Structured types use `zbus::Type` signatures; `device_info`/
   `recording_status` return key-value lists for bus-native tooling.
 - Session bus only — no system bus, no TCP. Applications on the same
   desktop session share the daemon without ports.

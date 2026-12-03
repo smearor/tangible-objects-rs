@@ -25,10 +25,10 @@ pub struct TouchPoint {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for TouchPoint {
+impl zbus::Type for TouchPoint {
     /// Flat `(slot, tracking_id, x, y)` - matches the `#[serde(flatten)]`
     /// field order.
-    const SIGNATURE: &'static zvariant::Signature = &zvariant::signature!("uidd");
+    const SIGNATURE: &'static zbus::Signature = &zbus::signature!("uidd");
 }
 
 impl<'de> Deserialize<'de> for TouchPoint {

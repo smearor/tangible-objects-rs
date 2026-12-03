@@ -83,8 +83,8 @@ impl Display for FrameCount {
 }
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for FrameCount {
-    const SIGNATURE: &'static zvariant::Signature = <u64 as zvariant::Type>::SIGNATURE;
+impl zbus::Type for FrameCount {
+    const SIGNATURE: &'static zbus::Signature = <u64 as zbus::Type>::SIGNATURE;
 }
 
 #[cfg(feature = "async-graphql")]

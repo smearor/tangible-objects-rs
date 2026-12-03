@@ -64,6 +64,6 @@ impl Display for StageName {
 async_graphql::scalar!(StageName);
 
 #[cfg(feature = "zbus")]
-impl zvariant::Type for StageName {
-    const SIGNATURE: &'static zvariant::Signature = <String as zvariant::Type>::SIGNATURE;
+impl zbus::Type for StageName {
+    const SIGNATURE: &'static zbus::Signature = <String as zbus::Type>::SIGNATURE;
 }

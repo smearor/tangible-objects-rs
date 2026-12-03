@@ -141,7 +141,7 @@ remainder* (`ClaimPool`), the *claimed result* (`ClaimedIndices`) and the
 
 | Type                 | Wraps                     | Purpose |
 |----------------------|---------------------------|---------|
-| `PatternId`          | `u32`                     | Runtime ID; transparent serde, `Display`, GraphQL scalar, zvariant `Type` |
+| `PatternId`          | `u32`                     | Runtime ID; transparent serde, `Display`, GraphQL scalar, zbus `Type` |
 | `PatternName`        | `String`                  | Figure name; shared by profile, pattern, match and report |
 | `PinCount`           | `usize`                   | Required pin count |
 | `Distances`          | `Vec<Millimeters>`        | Sorted pairwise-distance fingerprint; `max_deviation` → `Deviation`, `deviations` → `Deviations` |

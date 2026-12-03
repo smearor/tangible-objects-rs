@@ -41,7 +41,7 @@ members closes it (TANGIBLE_OBJECT_SET.md).
 | `additional` | `Vec<PatternId>` | Optional members - reported via `OBJECT_*` actions, never gate activation |
 
 `contains`/`is_mandatory` classify member patterns. Serializable
-(`Serialize`/`Deserialize`), GraphQL `SimpleObject`, zvariant `Type`.
+(`Serialize`/`Deserialize`), GraphQL `SimpleObject`, zbus `Type`.
 
 ## TangibleSetState
 
