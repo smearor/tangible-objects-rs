@@ -31,6 +31,7 @@ use crate::field_set_row::FieldSetRow;
 use crate::language_loader;
 use crate::shared_state::SharedState;
 use crate::shared_state::mode_runs_engine;
+use crate::spell_row::SpellRow;
 use i18n_embed_fl::fl;
 use tracing::error;
 use tracing::info;
@@ -50,6 +51,25 @@ fn field_set_rows(engine: &Engine) -> Vec<FieldSetRow> {
             owner: engine.field_set_owner(&set.name).cloned(),
             enabled: set.enabled,
             field_count: set.fields.len(),
+        })
+        .collect()
+}
+
+/// Spells-card row build (the card's display slice): the registered
+/// gesture's name plus the owner the `Register` command recorded.
+fn spell_rows(engine: &Engine) -> Vec<SpellRow> {
+    engine
+        .spells()
+        .iter()
+        .map(|spell| SpellRow {
+            name: spell.name.clone(),
+            owner: engine.spell_owner(&spell.name).cloned(),
+            enabled: spell.enabled,
+            fingers: spell.fingers,
+            strokes: spell.strokes.len(),
+            corridor: spell.corridor,
+            scale_invariant: spell.scale_invariant,
+            arming: spell.arming.clone(),
         })
         .collect()
 }
@@ -245,6 +265,9 @@ pub fn evdev_thread(
                 s.fields_visible = runtime.fields_visible();
                 s.field_sets = engine.field_sets().to_vec();
                 s.field_set_rows = field_set_rows(&engine);
+                s.spells = engine.spells().to_vec();
+                s.spell_rows = spell_rows(&engine);
+                s.spell_candidates = engine.live_spell_candidates();
                 s.profiles = handle.profiles();
                 s.ruler_visible = runtime.ruler_visible();
                 s.grid_visible = runtime.grid_visible();
@@ -349,16 +372,22 @@ pub fn evdev_thread(
                         .map(|traj| traj.points.clone())
                         .collect();
                     s.spell_diagnostics = engine.spell_diagnostics().cloned();
+                    s.spell_candidates = engine.live_spell_candidates();
                     s.spell_training_progress = engine.spell_training_progress();
                     if let Some(matched) = frame.spell_matches.first() {
                         s.last_spell = Some((matched.clone(), std::time::Instant::now()));
                     }
                     s.dead_zone_filtered = frame.dead_zone_filtered;
+                    s.field_suppressed = frame.field_suppressed;
+                    s.gesture_slots = frame.gesture_slots.clone();
+                    s.consumed_slots = frame.consumed_slots.clone();
                     s.edge_margin = engine.edge_margin();
                     s.edge_margin_visible = runtime.edge_margin_visible();
                     s.fields_visible = runtime.fields_visible();
                     s.field_sets = engine.field_sets().to_vec();
                     s.field_set_rows = field_set_rows(&engine);
+                    s.spells = engine.spells().to_vec();
+                    s.spell_rows = spell_rows(&engine);
                     s.profiles = handle.profiles();
                     s.ruler_visible = runtime.ruler_visible();
                     s.grid_visible = runtime.grid_visible();
@@ -441,6 +470,10 @@ pub fn evdev_thread(
                 // Non-live frames only: in live mode `match`es index
                 // into the engine's own touch list, so shrinking it
                 // here would desync the two and panic in draw.
+                // Grab evaluation runs on the unfiltered set - a card
+                // tap's touch-down must bind the slot before
+                // `filter_card_touches` drops it below.
+                s.sync_card_grabs(&touches);
                 if frame.is_none() {
                     s.filter_card_touches(&mut touches);
                 }

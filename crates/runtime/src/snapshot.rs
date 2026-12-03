@@ -8,6 +8,7 @@ use tangible_objects_model::FilterMode;
 use tangible_objects_model::InputRegionDiagnostics;
 use tangible_objects_model::SeatSession;
 use tangible_objects_model::SessionMetrics;
+use tangible_objects_model::SlotSet;
 use tangible_objects_model::Spell;
 use tangible_objects_model::TangibleSetId;
 use tangible_objects_model::TouchPoint;
@@ -50,9 +51,23 @@ pub struct EngineSnapshot {
     /// Accumulated session recognition metrics - uptime, re-ID churn,
     /// match quality, per-slot contact stability.
     pub metrics: SessionMetrics,
+    /// Contacts on the input at frame start, before ingest
+    /// filtering.
+    pub incoming: ContactCount,
+    /// Contacts dropped by edge-margin ghost filtering on the last
+    /// processed frame.
+    pub edge_filtered: ContactCount,
     /// Contacts dropped by dead-zone filtering on the last processed
     /// frame - the ingest-level suppression count.
     pub dead_zone_filtered: ContactCount,
+    /// Contacts withheld by `suppress`-enabled field sets on the
+    /// last processed frame.
+    pub field_suppressed: ContactCount,
+    /// Slots gesture detection holds open on the last processed
+    /// frame.
+    pub gesture_slots: SlotSet,
+    /// Slots gesture detection consumed on the last processed frame.
+    pub consumed_slots: SlotSet,
     /// User-facing message currently displayed in the GUI
     /// (`show_message` command).
     pub message: Option<String>,

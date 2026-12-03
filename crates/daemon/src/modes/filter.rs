@@ -200,10 +200,15 @@ pub fn run_filter(
                         "Training '{name}': place the figure and hold still"
                     )));
                 }
-                ControlCommand::TrainSpell { name, arming } => {
-                    engine.start_spell_training(name.clone(), arming);
+                ControlCommand::TrainSpell {
+                    name,
+                    arming,
+                    repetitions,
+                } => {
+                    engine.start_spell_training(name.clone(), arming, repetitions);
                     runtime.set_message(Some(format!(
-                        "Spell training '{name}': draw the gesture {SPELL_TRAINING_REPETITIONS}x"
+                        "Spell training '{name}': draw the gesture {}x",
+                        repetitions.unwrap_or(SPELL_TRAINING_REPETITIONS)
                     )));
                 }
                 ControlCommand::StartRecording { base_path, label } => {

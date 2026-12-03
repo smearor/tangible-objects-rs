@@ -41,7 +41,7 @@ const MENU_GROUPS: &[(&str, &[&str])] = &[
     ),
     (
         "menu-group-content",
-        &["profiles", "seats", "field-sets", "dead-zones"],
+        &["profiles", "seats", "field-sets", "dead-zones", "spells"],
     ),
     (
         "menu-group-setup",

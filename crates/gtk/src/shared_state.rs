@@ -30,10 +30,14 @@ use tangible_objects_model::PatternName;
 use tangible_objects_model::ProfileInfo;
 use tangible_objects_model::SeatSession;
 use tangible_objects_model::SessionMetrics;
+use tangible_objects_model::SlotSet;
+use tangible_objects_model::Spell;
+use tangible_objects_model::SpellCandidate;
 use tangible_objects_model::SpellDiagnostics;
 use tangible_objects_model::SpellMatched;
 use tangible_objects_model::TangibleRenderMode;
 use tangible_objects_model::TouchPoint;
+use tangible_objects_model::TouchPointSlot;
 use tangible_objects_model::TrackedTangible;
 use tangible_objects_runtime::EngineHandle;
 
@@ -43,6 +47,7 @@ use crate::calibration_source::CalibrationSource;
 use crate::field_set_row::FieldSetRow;
 use crate::gui_mode::GuiMode;
 use crate::pattern_style::PatternStyle;
+use crate::spell_row::SpellRow;
 
 /// Snapshot the draw functions consume - written by the device thread
 /// once per `SYN_REPORT` frame, read by the ~30 fps GTK timer.
@@ -95,6 +100,15 @@ pub struct SharedState {
     /// filtered out of `touches` (a card tap must not disturb the
     /// training stability window).
     pub card_footprints: Vec<CardFootprint>,
+    /// Slots whose touch-down landed inside a card footprint - GTK
+    /// gestures capture the sequence, so the whole contact stays
+    /// GUI-consumed even when the pointer drifts off the card's
+    /// (100 ms-ticked, lagging) footprint during a drag.
+    pub card_grabs: HashSet<TouchPointSlot>,
+    /// Slots already evaluated for card-grab binding on their first
+    /// frame - a canvas-start touch stays a surface contact even
+    /// when it later drifts onto a card (GTK focus-grab semantics).
+    pub card_evaluated: HashSet<TouchPointSlot>,
     /// Canvas background opacity (`--background-alpha`, the alpha
     /// toggle and `SetBackgroundAlpha` commands).
     pub background_alpha: BackgroundAlpha,
@@ -123,9 +137,16 @@ pub struct SharedState {
     /// Repetitions an active spell training has captured - `None`
     /// while no `TrainSpell` session is armed (SPELLS.md's
     /// learn-by-repetition progress for the spell-training card).
-    pub spell_training_progress: Option<usize>,
+    pub spell_training_progress: Option<(usize, usize)>,
     /// Contacts dropped by dead-zone filtering on the last frame.
     pub dead_zone_filtered: ContactCount,
+    /// Contacts withheld by `suppress`-enabled field sets on the
+    /// last frame.
+    pub field_suppressed: ContactCount,
+    /// Slots gesture detection holds open on the last frame.
+    pub gesture_slots: SlotSet,
+    /// Slots gesture detection consumed on the last frame.
+    pub consumed_slots: SlotSet,
     /// Registered field sets (snapshot `field_sets` count).
     pub field_set_count: FieldSetCount,
     /// Occupancy fields across all field sets.
@@ -146,6 +167,18 @@ pub struct SharedState {
     /// Display rows of the registered field sets (name, owner,
     /// enabled, field count) - the field-sets card's data.
     pub field_set_rows: Vec<FieldSetRow>,
+    /// Registered spells - the gesture templates.
+    pub spells: Vec<Spell>,
+    /// Display rows of the registered spells (name, owner, enabled,
+    /// gesture shape) - the spells card's data.
+    pub spell_rows: Vec<SpellRow>,
+    /// Spells whose positioning marker is on (spells card's per-row
+    /// crosshair toggle) - `draw_spell_markers` sketches their arming
+    /// region and template strokes on the surface.
+    pub spell_markers: HashSet<String>,
+    /// Spells still "in the race" of the in-progress gesture
+    /// episode - the spells overlay's candidate readout.
+    pub spell_candidates: Vec<SpellCandidate>,
     /// Loaded and dynamically registered figure profiles - the
     /// profiles card's data (positions come from `tracked`).
     pub profiles: Vec<ProfileInfo>,
@@ -273,6 +306,8 @@ impl SharedState {
             rotation: options.rotation,
             canvas_size: Vec2::ZERO,
             card_footprints: Vec::new(),
+            card_grabs: HashSet::new(),
+            card_evaluated: HashSet::new(),
             background_alpha: options.background_alpha,
             background_alpha_request: None,
             dead_zones: Vec::new(),
@@ -283,6 +318,9 @@ impl SharedState {
             spell_diagnostics: None,
             spell_training_progress: None,
             dead_zone_filtered: ContactCount::default(),
+            field_suppressed: ContactCount::default(),
+            gesture_slots: SlotSet::default(),
+            consumed_slots: SlotSet::default(),
             field_set_count: FieldSetCount::default(),
             field_count: FieldCount::default(),
             occupied_fields: FieldCount::default(),
@@ -291,6 +329,10 @@ impl SharedState {
             fields_visible: options.fields_visible,
             field_sets: Vec::new(),
             field_set_rows: Vec::new(),
+            spells: Vec::new(),
+            spell_rows: Vec::new(),
+            spell_markers: HashSet::new(),
+            spell_candidates: Vec::new(),
             profiles: Vec::new(),
             ruler_visible: options.ruler_visible,
             grid_visible: options.grid_visible,
@@ -372,7 +414,10 @@ impl SharedState {
     /// footprint - the per-contact half of `filter_card_touches`,
     /// shared with `single_touch`. `false` without calibration,
     /// canvas size or cards.
-    fn inside_card(&self, pos: Vec2<Millimeters>) -> bool {
+    /// Whether the position lands inside a visible card's
+    /// footprint - such contacts are GUI interactions (also the
+    /// Sankey pane's "cards" sink).
+    pub(crate) fn inside_card(&self, pos: Vec2<Millimeters>) -> bool {
         let Some(cal) = self.calibration else {
             return false;
         };
@@ -386,12 +431,42 @@ impl SharedState {
             .any(|card| card.contains(px))
     }
 
+    /// Whether the contact is GUI-consumed: its slot was grabbed by a
+    /// card at touch-down (GTK focus-grab semantics - the whole
+    /// sequence belongs to the card even when the pointer drifts
+    /// off the moving footprint; a canvas-start touch drifting onto
+    /// a card stays a surface contact).
+    pub(crate) fn is_card_contact(&self, touch: &TouchPoint) -> bool {
+        self.card_grabs.contains(&touch.slot)
+    }
+
+    /// Refreshes `card_grabs` against the raw frame's touch set:
+    /// slots seen for the first time get one `inside_card` probe at
+    /// touch-down and stay grabbed for their whole lifetime; lifted
+    /// slots drop out of both sets. Called on the *unfiltered* set -
+    /// in non-live modes `filter_card_touches` drops card contacts
+    /// afterwards, which is exactly what the grab feeds.
+    pub fn sync_card_grabs(&mut self, touches: &[TouchPoint]) {
+        let live: HashSet<TouchPointSlot> = touches.iter().map(|touch| touch.slot).collect();
+        self.card_grabs.retain(|slot| live.contains(slot));
+        self.card_evaluated.retain(|slot| live.contains(slot));
+        let grabbed: Vec<TouchPointSlot> = touches
+            .iter()
+            .filter(|touch| {
+                !self.card_evaluated.contains(&touch.slot) && self.inside_card(touch.pos)
+            })
+            .map(|touch| touch.slot)
+            .collect();
+        self.card_grabs.extend(grabbed);
+        self.card_evaluated.extend(live);
+    }
+
     /// Drops contacts that land inside a visible card's footprint -
     /// card taps are GUI interactions, not surface figure points:
     /// they must not disturb the training stability window or draw a
     /// surface dot. No-op without calibration, canvas size or cards.
     pub fn filter_card_touches(&self, touches: &mut Vec<TouchPoint>) {
-        touches.retain(|touch| !self.inside_card(touch.pos));
+        touches.retain(|touch| !self.is_card_contact(touch));
     }
 }
 

@@ -32,7 +32,11 @@ pub(crate) async fn train_spell(
         .map_err(|e| fdo::Error::InvalidArgs(format!("invalid arming TOML: {e}")))?;
     service
         .handle
-        .send_command(ControlCommand::TrainSpell { name, arming })
+        .send_command(ControlCommand::TrainSpell {
+            name,
+            arming,
+            repetitions: None,
+        })
         .await
         .map_err(|_| fdo::Error::Failed("device loop is not running".to_string()))
 }

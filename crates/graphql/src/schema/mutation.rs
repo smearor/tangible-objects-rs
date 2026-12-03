@@ -123,23 +123,33 @@ impl MutationRoot {
     }
 
     /// Starts a spell training session (SPELLS.md's
-    /// learn-by-repetition): the next 3 completed gesture episodes
-    /// become the trained spell's template strokes and corridor; the
-    /// finished spell registers persistently. `arming` selects the
-    /// finished spell's trigger - `null` = `free`.
+    /// learn-by-repetition): the next `repetitions` completed
+    /// gesture episodes (default 3) become the trained spell's
+    /// template strokes and corridor; the finished spell registers
+    /// persistently. `arming` selects the finished spell's trigger -
+    /// `null` = `free`.
     async fn train_spell(
         &self,
         ctx: &Context<'_>,
         name: SpellName,
         arming: Option<SpellArmingInput>,
+        repetitions: Option<i32>,
     ) -> Result<bool> {
         let arming = arming
             .as_ref()
             .map(SpellArming::try_from)
             .transpose()?
             .unwrap_or(SpellArming::Free);
+        let repetitions = repetitions
+            .map(usize::try_from)
+            .transpose()
+            .map_err(|_| Error::new("repetitions must be non-negative"))?;
         ctx.data::<EngineHandle>()?
-            .send_command(ControlCommand::TrainSpell { name, arming })
+            .send_command(ControlCommand::TrainSpell {
+                name,
+                arming,
+                repetitions,
+            })
             .await
             .map_err(|_| Error::new("control channel closed: device loop is not running"))?;
         Ok(true)

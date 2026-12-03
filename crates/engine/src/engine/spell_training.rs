@@ -25,15 +25,18 @@ const MIN_TRAINED_CORRIDOR: Millimeters = Millimeters::new(5.0);
 const CORRIDOR_MARGIN: f64 = 1.3;
 
 /// An in-progress spell training session (SPELLS.md). Completed
-/// gesture episodes are captured until `SPELL_TRAINING_REPETITIONS`
-/// land; the first episode becomes the template and the corridor is
-/// derived from the repetitions' worst deviation from it.
+/// gesture episodes are captured until `repetitions` land; the
+/// first episode becomes the template and the corridor is derived
+/// from the repetitions' worst deviation from it.
 pub(crate) struct SpellTraining {
     /// Name of the spell being trained.
     name: SpellName,
     /// Arming the finished spell carries - the trainer does not gate
     /// episodes on it (every completed episode counts).
     arming: SpellArming,
+    /// Repetitions to capture before the spell is derived - the
+    /// `TrainSpell` command's count or the default.
+    repetitions: usize,
     /// Captured episodes, each a per-finger stroke list. Only
     /// episodes matching the first episode's stroke count count - a
     /// mistimed repetition doesn't corrupt the template.
@@ -42,11 +45,13 @@ pub(crate) struct SpellTraining {
 
 impl SpellTraining {
     /// Arms a training session for `name`; `arming` becomes the
-    /// finished spell's trigger.
-    pub(crate) fn new(name: SpellName, arming: SpellArming) -> Self {
+    /// finished spell's trigger, `repetitions` overrides the
+    /// default [`SPELL_TRAINING_REPETITIONS`] run count.
+    pub(crate) fn new(name: SpellName, arming: SpellArming, repetitions: usize) -> Self {
         Self {
             name,
             arming,
+            repetitions: repetitions.max(1),
             episodes: Vec::new(),
         }
     }
@@ -57,11 +62,17 @@ impl SpellTraining {
         self.episodes.len()
     }
 
+    /// Repetitions the session needs - the progress display's
+    /// denominator.
+    pub(crate) fn target(&self) -> usize {
+        self.repetitions
+    }
+
     /// Captures one completed episode - the per-finger stroke
     /// polylines in surface millimeters. Returns the finished
-    /// [`Spell`] once `SPELL_TRAINING_REPETITIONS` consistent
-    /// episodes landed; mismatched finger counts are skipped so the
-    /// user can retry a flubbed repetition without restarting.
+    /// [`Spell`] once `repetitions` consistent episodes landed;
+    /// mismatched finger counts are skipped so the user can retry a
+    /// flubbed repetition without restarting.
     pub(crate) fn capture(&mut self, strokes: Vec<Vec<Vec2<Millimeters>>>) -> Option<Spell> {
         if strokes.is_empty()
             || self
@@ -72,7 +83,7 @@ impl SpellTraining {
             return None;
         }
         self.episodes.push(strokes);
-        if self.episodes.len() < SPELL_TRAINING_REPETITIONS {
+        if self.episodes.len() < self.repetitions {
             return None;
         }
         Some(self.finish())
@@ -84,7 +95,7 @@ impl SpellTraining {
     /// metric `try_match` will apply at runtime.
     fn finish(&self) -> Spell {
         let template = &self.episodes[0];
-        let probe = Spell {
+        let mut probe = Spell {
             name: self.name.clone(),
             fingers: FingerCount::new(template.len()),
             corridor: Millimeters::new(f64::INFINITY),
@@ -96,6 +107,9 @@ impl SpellTraining {
                 .collect(),
             arming: self.arming.clone(),
         };
+        // Canonical stroke order - finger (1) is the leftmost start
+        // in every UI (badge, dots, diagnostics).
+        probe.sort_strokes();
         let worst = self.episodes[1..]
             .iter()
             .filter_map(|episode| probe.try_match(episode))

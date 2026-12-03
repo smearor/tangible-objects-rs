@@ -38,6 +38,7 @@ use tangible_objects_model::RegistrationError;
 use tangible_objects_model::SlotSet;
 use tangible_objects_model::Spell;
 use tangible_objects_model::SpellArming;
+use tangible_objects_model::SpellCandidate;
 use tangible_objects_model::SpellDiagnostics;
 use tangible_objects_model::SpellMatched;
 use tangible_objects_model::SpellName;
@@ -255,6 +256,18 @@ impl Engine {
         self.spell_owners.get(name).and_then(Option::as_ref)
     }
 
+    /// Flips a spell's `enabled` flag (`SetSpellEnabled` command) -
+    /// `false` when unknown.
+    pub fn set_spell_enabled(&mut self, name: &SpellName, enabled: bool) -> bool {
+        self.gestures.set_spell_enabled(name, enabled)
+    }
+
+    /// Sets a spell's match corridor (`SetSpellCorridor` command) -
+    /// `false` when unknown.
+    pub fn set_spell_corridor(&mut self, name: &SpellName, corridor: Millimeters) -> bool {
+        self.gestures.set_spell_corridor(name, corridor)
+    }
+
     /// Replaces the handprint set (`hands.d` load path).
     pub fn set_hands(&mut self, hands: Vec<HandProfile>) {
         self.gestures.set_hands(hands);
@@ -296,10 +309,18 @@ impl Engine {
         self.gestures.spell_diagnostics()
     }
 
-    /// Repetitions the armed spell-training session captured -
-    /// `None` while no `TrainSpell` is armed (SPELLS.md's training
-    /// progress).
-    pub fn spell_training_progress(&self) -> Option<usize> {
+    /// Spells still "in the race" of the in-progress gesture
+    /// episode - enabled, live-armed and finger-compatible
+    /// (overlay's candidate readout). `&mut self` because
+    /// eliminations latch for the episode's lifetime.
+    pub fn live_spell_candidates(&mut self) -> Vec<SpellCandidate> {
+        self.gestures.live_candidates(std::time::Instant::now())
+    }
+
+    /// Repetitions the armed spell-training session captured and
+    /// its target - `None` while no `TrainSpell` is armed
+    /// (SPELLS.md's training progress).
+    pub fn spell_training_progress(&self) -> Option<(usize, usize)> {
         self.gestures.training_progress()
     }
 
@@ -310,11 +331,17 @@ impl Engine {
     }
 
     /// Arms spell training (`TrainSpell` command): the next
-    /// [`crate::engine::spell_training::SPELL_TRAINING_REPETITIONS`]
-    /// consistent gesture episodes become the template instead of
-    /// matching (SPELLS.md's learn-by-repetition).
-    pub fn start_spell_training(&mut self, name: SpellName, arming: SpellArming) {
-        self.gestures.start_training(name, arming);
+    /// `repetitions` consistent gesture episodes become the
+    /// template instead of matching (`None` → the default
+    /// [`crate::engine::spell_training::SPELL_TRAINING_REPETITIONS`];
+    /// SPELLS.md's learn-by-repetition).
+    pub fn start_spell_training(
+        &mut self,
+        name: SpellName,
+        arming: SpellArming,
+        repetitions: Option<usize>,
+    ) {
+        self.gestures.start_training(name, arming, repetitions);
     }
 
     /// Whether a spell-training session is currently capturing.
@@ -1165,6 +1192,7 @@ impl Engine {
             tracked = self.tracker.active().len(),
             "frame processed"
         );
+        let field_suppressed = self.fields.suppressed_slots((&touches).into()).len().into();
         Some(EngineFrame {
             matches,
             touches,
@@ -1172,7 +1200,10 @@ impl Engine {
             candidates: diagnostics.map(std::mem::take).unwrap_or_default(),
             ran_generic,
             candidates_tested,
+            incoming: self.incoming_contacts,
+            edge_filtered: self.edge_filtered,
             dead_zone_filtered: self.dead_zone_filtered,
+            field_suppressed,
             dead_zone_hits,
             spell_matches,
             gesture_slots: self.gestures.gesture_slots(std::time::Instant::now()),

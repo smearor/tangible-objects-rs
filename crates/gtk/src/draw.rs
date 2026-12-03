@@ -8,6 +8,10 @@ use std::time::Instant;
 use i18n_embed_fl::fl;
 use smearor_commons_color::Alpha;
 use smearor_commons_color::Color;
+use smearor_commons_drawing::Badge;
+use smearor_commons_drawing::CairoTarget;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_geometry::Circle;
 use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
@@ -24,8 +28,14 @@ use tangible_objects_model::FieldSet;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::PatternMatch;
 use tangible_objects_model::PhysicalShape;
+use tangible_objects_model::REFERENCE_EXTENT_MM;
 use tangible_objects_model::Region;
+use tangible_objects_model::Spell;
+use tangible_objects_model::SpellArming;
+use tangible_objects_model::SpellCandidate;
+use tangible_objects_model::SpellDiagnostics;
 use tangible_objects_model::SpellMatched;
+use tangible_objects_model::StrokePolyline;
 use tangible_objects_model::TangibleRenderMode;
 use tangible_objects_model::TouchSet;
 use tangible_objects_model::TrackedSet;
@@ -121,8 +131,13 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
             &s.trajectories,
             s.last_spell.as_ref(),
             s.spell_diagnostics.as_ref(),
+            &s.spell_candidates,
+            &s.spells,
             &to_screen,
         );
+    }
+    if !s.spell_markers.is_empty() {
+        draw_spell_markers(cr, &s.spells, &s.spell_markers, &cal, canvas, &to_screen);
     }
     if s.edge_margin_visible {
         draw_edge_margin(cr, s.edge_margin, &cal, &to_screen);
@@ -175,9 +190,43 @@ fn draw_spells(
     cr: &cairo::Context,
     trajectories: &[Vec<Vec2<Millimeters>>],
     last_spell: Option<&(SpellMatched, Instant)>,
-    diagnostics: Option<&tangible_objects_model::SpellDiagnostics>,
+    diagnostics: Option<&SpellDiagnostics>,
+    candidates: &[SpellCandidate],
+    spells: &[Spell],
     to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
 ) {
+    // Candidate corridors: per live stroke only the single best-
+    // matching template among all spells still in the race -
+    // drawing every candidate's band on the same anchor collapses
+    // into overlapping noise. The label names the spell whose
+    // channel is drawn; the "in race" readout lists the rest.
+    let reference = Millimeters::new(REFERENCE_EXTENT_MM);
+    for trajectory in trajectories {
+        let best = candidates
+            .iter()
+            .filter_map(|candidate| spells.iter().find(|spell| spell.name == candidate.name))
+            .flat_map(|spell| {
+                spell
+                    .strokes
+                    .iter()
+                    .enumerate()
+                    .map(move |(index, template)| (spell, index, template))
+            })
+            .map(|(spell, index, template)| {
+                let live = StrokePolyline::new(trajectory.clone())
+                    .resampled()
+                    .normalized(reference, spell.scale_invariant);
+                let normalized = template
+                    .resampled()
+                    .normalized(reference, spell.scale_invariant);
+                (live.prefix_frechet(&normalized), spell, index, template)
+            })
+            .min_by(|(a, ..), (b, ..)| a.as_f64().total_cmp(&b.as_f64()));
+        if let Some((_, spell, index, _)) = best {
+            draw_spell_corridor(cr, spell, index, trajectory, to_screen);
+        }
+    }
+
     // Live trajectories: cyan-ish strokes, newest points brightest.
     for (ti, traj) in trajectories.iter().enumerate() {
         let color = figure_color((ti as u32).into());
@@ -204,6 +253,28 @@ fn draw_spells(
     // miss is exactly what the debug view is for, so they precede
     // the flash's early exits.
     draw_spell_diagnostics(cr, diagnostics);
+
+    // "In race" readout: the spells still matching the live
+    // episode (enabled, armed, finger-compatible) with their
+    // corridors, below the diagnostics block.
+    if !candidates.is_empty() {
+        let diag_rows = diagnostics.map(|diag| diag.strokes.len()).unwrap_or(0);
+        let names = candidates
+            .iter()
+            .map(|candidate| {
+                format!(
+                    "{} ({:.0} mm)",
+                    candidate.name.as_str(),
+                    candidate.corridor.as_f64()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        SceneColor::SpellLabel.color().apply_alpha(cr, 0.9);
+        cr.set_font_size(14.0);
+        cr.move_to(20.0, 136.0 + diag_rows as f64 * 20.0);
+        let _ = cr.show_text(&fl!(language_loader(), "spell-in-race", names = names));
+    }
 
     // Match flash: spell name at the gesture centroid, fading out
     // over ~1.5 s.
@@ -234,14 +305,350 @@ fn draw_spells(
     }
 }
 
+/// Corridor band of one template stroke around the live trajectory
+/// it pairs with: the template's normalized shape mapped back into
+/// the live stroke's coordinate frame (matcher's transform, inver-
+/// ted), then both corridor walls as dashed offsets at ±corridor
+/// in the stroke's accent color. With `scale_invariant` the band
+/// breathes while the stroke grows - it pictures exactly the
+/// normalized space `live_viable` measures in.
+fn draw_spell_corridor(
+    cr: &cairo::Context,
+    spell: &Spell,
+    index: usize,
+    trajectory: &[Vec2<Millimeters>],
+    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+) {
+    let (Some(first), Some(template)) = (trajectory.first(), spell.strokes.get(index)) else {
+        return;
+    };
+    let corridor = spell.corridor;
+    let scale_invariant = spell.scale_invariant;
+    let name = spell.name.as_str();
+    let reference = Millimeters::new(REFERENCE_EXTENT_MM);
+    // Map normalized coordinates back into the live frame. The
+    // extent of a still-growing stroke is small - skip degenerate
+    // scales instead of collapsing the band into a point.
+    let extent = trajectory
+        .iter()
+        .map(|point| point.distance(first).as_f64())
+        .fold(0.0_f64, f64::max);
+    let factor = if scale_invariant {
+        if extent < 1.0 {
+            return;
+        }
+        extent / reference.as_f64()
+    } else {
+        1.0
+    };
+    let normalized = template.resampled().normalized(reference, scale_invariant);
+    let mapped: Vec<Vec2<Millimeters>> = normalized
+        .points
+        .iter()
+        .map(|point| {
+            Vec2::<Millimeters>::new(point.x * factor + first.x, point.y * factor + first.y)
+        })
+        .collect();
+    let half = corridor.as_f64() * factor;
+    let color = figure_color((index as u32).into());
+    cr.set_line_cap(cairo::LineCap::Round);
+    // Corridor walls: one dashed polyline per side, offset along
+    // the per-vertex normals.
+    cr.set_dash(&[8.0, 5.0], 0.0);
+    cr.set_line_width(1.5);
+    for side in [-1.0_f64, 1.0] {
+        color.apply_alpha(cr, 0.55);
+        let mut started = false;
+        for point in corridor_side(&mapped, half * side) {
+            let p = to_screen(&point);
+            if started {
+                cr.line_to(p.x, p.y);
+            } else {
+                cr.move_to(p.x, p.y);
+                started = true;
+            }
+        }
+        let _ = cr.stroke();
+    }
+    cr.set_dash(&[], 0.0);
+    // The mapped template itself - faint, so the band reads as its
+    // tolerance channel, not a second gesture.
+    color.apply_alpha(cr, 0.35);
+    cr.set_line_width(2.0);
+    let mut started = false;
+    for point in &mapped {
+        let p = to_screen(point);
+        if started {
+            cr.line_to(p.x, p.y);
+        } else {
+            cr.move_to(p.x, p.y);
+            started = true;
+        }
+    }
+    let _ = cr.stroke();
+    // Spell name at the corridor's start - identifies which
+    // candidate this channel belongs to when several fingers run.
+    if let Some(first) = mapped.first() {
+        let p = to_screen(first);
+        color.apply_alpha(cr, 0.85);
+        cr.set_font_size(13.0);
+        cr.move_to(p.x + 8.0, p.y - 8.0);
+        let _ = cr.show_text(name);
+    }
+}
+
+/// Parallel offset of a polyline by `distance` millimeters along
+/// per-vertex normals (segment-direction average). `distance`
+/// sign picks the side.
+fn corridor_side(points: &[Vec2<Millimeters>], distance: f64) -> Vec<Vec2<Millimeters>> {
+    let n = points.len();
+    points
+        .iter()
+        .enumerate()
+        .map(|(index, point)| {
+            let prev = points[index.saturating_sub(1)];
+            let next = points[(index + 1).min(n - 1)];
+            let dx = next.x - prev.x;
+            let dy = next.y - prev.y;
+            let length = dx.hypot(dy);
+            if length < 1e-9 {
+                *point
+            } else {
+                Vec2::<Millimeters>::new(
+                    point.x - dy / length * distance,
+                    point.y + dx / length * distance,
+                )
+            }
+        })
+        .collect()
+}
+
+/// Spell positioning markers (spells card's per-row crosshair
+/// toggle): sketches a marked spell's arming region and template
+/// strokes on the surface - the gesture's bounding box anchors at
+/// the arming region's center when the trigger carries one, else at
+/// the calibrated surface's center.
+fn draw_spell_markers(
+    cr: &cairo::Context,
+    spells: &[Spell],
+    marked: &std::collections::HashSet<String>,
+    cal: &Calibration,
+    canvas: Vec2<Pixels>,
+    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+) {
+    let color = SceneColor::Spell.color();
+    for spell in spells
+        .iter()
+        .filter(|spell| marked.contains(spell.name.as_str()))
+    {
+        // Arming region when the trigger carries one (exclusive zone /
+        // start spot); a dashed outline like the field overlay.
+        let region = match &spell.arming {
+            SpellArming::ExclusiveZone { region } | SpellArming::StartSpot { region } => {
+                Some(*region)
+            }
+            _ => None,
+        };
+        if let Some(region) = region {
+            let tl = to_screen(&Vec2::<Millimeters>::new(
+                region.x_min.as_f64(),
+                region.y_min.as_f64(),
+            ));
+            let br = to_screen(&Vec2::<Millimeters>::new(
+                region.x_max.as_f64(),
+                region.y_max.as_f64(),
+            ));
+            color.apply_alpha(cr, 0.08);
+            cr.rectangle(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+            let _ = cr.fill();
+            cr.set_dash(&[6.0, 4.0], 0.0);
+            cr.set_line_width(1.5);
+            color.apply_alpha(cr, 0.6);
+            cr.rectangle(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+            let _ = cr.stroke();
+            cr.set_dash(&[], 0.0);
+        }
+
+        // Template strokes: center the gesture's bounding box on the
+        // arming region's center (or the surface center when the
+        // spell arms without a region).
+        let mut min = Vec2::<Millimeters>::new(f64::MAX, f64::MAX);
+        let mut max = Vec2::<Millimeters>::new(f64::MIN, f64::MIN);
+        for point in spell.strokes.iter().flat_map(|stroke| stroke.points.iter()) {
+            min.x = min.x.min(point.x);
+            min.y = min.y.min(point.y);
+            max.x = max.x.max(point.x);
+            max.y = max.y.max(point.y);
+        }
+        if min.x > max.x {
+            continue;
+        }
+        let anchor = match region {
+            Some(region) => Vec2::<Millimeters>::new(
+                (region.x_min.as_f64() + region.x_max.as_f64()) / 2.0,
+                (region.y_min.as_f64() + region.y_max.as_f64()) / 2.0,
+            ),
+            None => {
+                let surface = cal.surface_region();
+                Vec2::<Millimeters>::new(
+                    (surface.x_min.as_f64() + surface.x_max.as_f64()) / 2.0,
+                    (surface.y_min.as_f64() + surface.y_max.as_f64()) / 2.0,
+                )
+            }
+        };
+        let offset = Vec2::<Millimeters>::new(
+            anchor.x - (min.x + max.x) / 2.0,
+            anchor.y - (min.y + max.y) / 2.0,
+        );
+        cr.set_line_cap(cairo::LineCap::Round);
+        cr.set_line_width(3.0);
+        let mut stroke_starts: Vec<Vec2<Pixels>> = Vec::new();
+        let mut stroke_ends: Vec<Vec2<Pixels>> = Vec::new();
+        for (index, stroke) in spell.strokes.iter().enumerate() {
+            // One accent per finger stroke - the same `figure_color`
+            // vocabulary the row's finger dots use.
+            let stroke_color = figure_color((index as u32).into());
+            let mapped: Vec<Vec2<Millimeters>> = stroke
+                .points
+                .iter()
+                .map(|point| Vec2::<Millimeters>::new(point.x + offset.x, point.y + offset.y))
+                .collect();
+            // Corridor band: the match tolerance around the stroke -
+            // a faint fill between the offset walls plus a dashed
+            // line per side, all in the stroke's accent. The
+            // corridor is measured in normalized space; scale it by
+            // the raw template's extent like `live_viable` does.
+            let raw_extent = stroke
+                .points
+                .first()
+                .map(|first| {
+                    stroke
+                        .points
+                        .iter()
+                        .map(|point| point.distance(first).as_f64())
+                        .fold(0.0_f64, f64::max)
+                })
+                .unwrap_or(0.0);
+            let half = if spell.scale_invariant && raw_extent > 1.0 {
+                spell.corridor.as_f64() * raw_extent / REFERENCE_EXTENT_MM
+            } else {
+                spell.corridor.as_f64()
+            };
+            let left = corridor_side(&mapped, half);
+            let right = corridor_side(&mapped, -half);
+            stroke_color.apply_alpha(cr, 0.05);
+            if let Some(first) = left.first() {
+                let p = to_screen(first);
+                cr.move_to(p.x, p.y);
+                for point in left.iter().skip(1) {
+                    let p = to_screen(point);
+                    cr.line_to(p.x, p.y);
+                }
+                for point in right.iter().rev() {
+                    let p = to_screen(point);
+                    cr.line_to(p.x, p.y);
+                }
+                cr.close_path();
+                let _ = cr.fill();
+            }
+            cr.set_dash(&[6.0, 4.0], 0.0);
+            cr.set_line_width(1.5);
+            for side in [&left, &right] {
+                stroke_color.apply_alpha(cr, 0.2);
+                let mut started = false;
+                for point in side.iter() {
+                    let p = to_screen(point);
+                    if started {
+                        cr.line_to(p.x, p.y);
+                    } else {
+                        cr.move_to(p.x, p.y);
+                        started = true;
+                    }
+                }
+                let _ = cr.stroke();
+            }
+            cr.set_dash(&[], 0.0);
+            cr.set_line_width(3.0);
+            for window in mapped.windows(2) {
+                let a = to_screen(&window[0]);
+                let b = to_screen(&window[1]);
+                stroke_color.apply_alpha(cr, 0.5);
+                cr.move_to(a.x, a.y);
+                cr.line_to(b.x, b.y);
+                let _ = cr.stroke();
+            }
+            // Per-finger markers: a numbered badge disc where the
+            // stroke begins, a filled dot where it ends, and the
+            // spell name along the stroke's middle.
+            if let (Some(first), Some(last)) = (mapped.first(), mapped.last()) {
+                let start = to_screen(first);
+                let end = to_screen(last);
+                stroke_starts.push(start);
+                stroke_ends.push(end);
+                let badge_text = format!("{}", index + 1);
+                let mut target = CairoTarget::new(cr, Size::new(canvas.x as u32, canvas.y as u32));
+                let _ = target.draw_badge(Badge::new(
+                    Circle::new(Vec2::<Pixels>::new(start.x, start.y), 9.0),
+                    &badge_text,
+                    stroke_color,
+                    Color::<f64>::new(1.0, 1.0, 1.0),
+                ));
+                let gray = SceneColor::Label.color();
+                gray.apply_alpha(cr, 0.5);
+                cr.set_line_width(1.5);
+                cr.arc(end.x, end.y, 3.5, 0.0, 2.0 * std::f64::consts::PI);
+                let _ = cr.fill();
+                if let Some(middle) = mapped.get(mapped.len() / 2) {
+                    let mid = to_screen(middle);
+                    stroke_color.apply_alpha(cr, 0.9);
+                    cr.set_font_size(12.0);
+                    cr.move_to(mid.x + 6.0, mid.y + 14.0);
+                    let _ = cr.show_text(spell.name.as_str());
+                }
+            }
+        }
+        // Finger-point connectors: a gray line through every
+        // stroke's start point labelled "Start", and one through
+        // every end point labelled "End" - the multi-finger
+        // constellation at gesture begin and finish.
+        let gray = SceneColor::Label.color();
+        for (points, text, dy) in [
+            (
+                &stroke_starts,
+                fl!(language_loader(), "spell-marker-start"),
+                18.0,
+            ),
+            (
+                &stroke_ends,
+                fl!(language_loader(), "spell-marker-end"),
+                -14.0,
+            ),
+        ] {
+            let Some(first) = points.first() else {
+                continue;
+            };
+            if points.len() > 1 {
+                gray.apply_alpha(cr, 0.5);
+                cr.set_line_width(1.5);
+                cr.move_to(first.x, first.y);
+                for point in points.iter().skip(1) {
+                    cr.line_to(point.x, point.y);
+                }
+                let _ = cr.stroke();
+            }
+            cr.set_font_size(12.0);
+            gray.apply_alpha(cr, 0.9);
+            cr.move_to(first.x - 6.0, first.y + dy);
+            let _ = cr.show_text(&text);
+        }
+    }
+}
+
 /// Match-evaluation readout (SPELLS.md's debug view): the last
 /// evaluated spell, its score vs corridor verdict and the winning
 /// assignment's per-stroke deviations. Top-left block - kept after
 /// the episode ends so a near-miss stays inspectable.
-fn draw_spell_diagnostics(
-    cr: &cairo::Context,
-    diagnostics: Option<&tangible_objects_model::SpellDiagnostics>,
-) {
+fn draw_spell_diagnostics(cr: &cairo::Context, diagnostics: Option<&SpellDiagnostics>) {
     let Some(diag) = diagnostics else {
         return;
     };
@@ -251,7 +658,13 @@ fn draw_spell_diagnostics(
         SceneColor::TouchUnstable.color()
     };
     cr.set_font_size(16.0);
-    let verdict = if diag.matched { "matched" } else { "miss" };
+    let verdict = if diag.matched {
+        "matched".to_string()
+    } else if !diag.constellation_ok {
+        "miss (constellation)".to_string()
+    } else {
+        "miss".to_string()
+    };
     let header = format!(
         "spell \"{}\"  {:.1} / {:.1} mm  {}",
         diag.name.as_str(),

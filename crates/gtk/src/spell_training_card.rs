@@ -146,6 +146,19 @@ pub fn create_spell_training_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         param_entry_kind.set_placeholder_text(Some(&placeholder));
     });
 
+    // Repetitions spinner - how many consistent episodes the
+    // session needs before deriving template and corridor.
+    let reps_row = GtkBox::new(Orientation::Horizontal, 6);
+    let reps_label = Label::new(Some(&fl!(language_loader(), "spell-train-reps")));
+    reps_label.set_halign(Align::Start);
+    reps_label.add_css_class("dim-label");
+    let reps = gtk4::SpinButton::with_range(1.0, 10.0, 1.0);
+    reps.set_digits(0);
+    reps.set_value(SPELL_TRAINING_REPETITIONS as f64);
+    reps.set_hexpand(true);
+    reps_row.append(&reps_label);
+    reps_row.append(&reps);
+
     let start_btn = Button::with_label(&fl!(language_loader(), "spell-train-start"));
     let status = Label::new(Some(""));
     status.set_halign(Align::Start);
@@ -155,6 +168,7 @@ pub fn create_spell_training_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     let name_entry_start = name_entry.clone();
     let arming_start = arming.clone();
     let param_entry_start = param_entry.clone();
+    let reps_start = reps.clone();
     start_btn.connect_clicked(move |_| {
         let name = name_entry_start.text().to_string();
         if name.trim().is_empty() {
@@ -166,6 +180,7 @@ pub fn create_spell_training_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
                 ControlCommand::TrainSpell {
                     name: SpellName::new(&name),
                     arming,
+                    repetitions: Some(reps_start.value() as usize),
                 },
             ),
             Err(error) => status_start.set_label(&error),
@@ -176,6 +191,7 @@ pub fn create_spell_training_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     body.append(&name_entry);
     body.append(&arming);
     body.append(&param_entry);
+    body.append(&reps_row);
     body.append(&start_btn);
     body.append(&status);
 
@@ -190,13 +206,13 @@ pub fn create_spell_training_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
             Err(_) => return ControlFlow::Continue,
         };
         match s.spell_training_progress {
-            Some(captured) => {
+            Some((captured, target)) => {
                 was_training = true;
                 status.set_label(&fl!(
                     language_loader(),
                     "spell-train-progress",
                     captured = (captured as i64),
-                    total = (SPELL_TRAINING_REPETITIONS as i64)
+                    total = (target as i64)
                 ));
             }
             None if was_training => {

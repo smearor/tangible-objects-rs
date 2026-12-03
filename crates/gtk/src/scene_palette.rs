@@ -35,6 +35,10 @@ palette_definition! {
         Seat => "seat",
         /// Seat name label.
         SeatLabel => "seat-label",
+        /// Spell positioning marker (arming region, template strokes).
+        Spell => "spell",
+        /// Spell marker's name label.
+        SpellLabel => "spell-label",
         /// Ruler strip background.
         RulerBg => "ruler-bg",
         /// Ruler ticks and mm labels.
@@ -72,6 +76,8 @@ pub static SCENE: LazyLock<Palette<SceneColor, f64>> = LazyLock::new(|| {
         .color(SceneColor::FieldLabel, Color::<f64>::new(0.55, 0.9, 1.0))
         .color(SceneColor::Seat, Color::<f64>::new(0.9, 0.7, 0.3))
         .color(SceneColor::SeatLabel, Color::<f64>::new(1.0, 0.85, 0.5))
+        .color(SceneColor::Spell, Color::<f64>::new(0.8, 0.4, 1.0))
+        .color(SceneColor::SpellLabel, Color::<f64>::new(0.9, 0.65, 1.0))
         .color(SceneColor::RulerBg, Color::<f64>::new(0.04, 0.04, 0.06))
         .color(SceneColor::Ruler, Color::<f64>::new(0.9, 0.9, 0.9))
         .color(SceneColor::Label, Color::<f64>::new(0.85, 0.85, 0.85))

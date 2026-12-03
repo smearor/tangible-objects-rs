@@ -32,6 +32,7 @@ use tangible_objects_model::PointSet;
 use tangible_objects_model::SlotSet;
 use tangible_objects_model::Spell;
 use tangible_objects_model::SpellArming;
+use tangible_objects_model::SpellCandidate;
 use tangible_objects_model::SpellDiagnostics;
 use tangible_objects_model::SpellMatched;
 use tangible_objects_model::SpellName;
@@ -44,6 +45,7 @@ mod episode;
 mod pending_tap;
 
 use super::Trajectory;
+use crate::engine::spell_training::SPELL_TRAINING_REPETITIONS;
 use crate::engine::spell_training::SpellTraining;
 use episode::Episode;
 use pending_tap::PendingTap;
@@ -70,6 +72,14 @@ const TAP_LATCH: Duration = Duration::from_secs(10);
 /// Number of simultaneous contacts forming a five-finger tap.
 const TAP_CONTACTS: usize = 5;
 
+/// Window each expected finger must land within, measured from the
+/// most recent finger-down of the episode. Fingers of a deliberate
+/// multi-finger gesture land nearly simultaneously (or in quick
+/// succession across two hands); a spell still missing fingers
+/// after the window can no longer complete and drops out of the
+/// live candidacy - "still in the race" means "still completable".
+const FINGER_ARRIVAL_WINDOW: Duration = Duration::from_millis(500);
+
 /// Accumulates per-slot stroke trajectories and recognizes spells
 /// once a gesture episode completes.
 ///
@@ -95,6 +105,10 @@ pub struct GestureTracker {
     episode_first: Option<Vec2<Millimeters>>,
     /// Down timestamp per live slot - five-finger-tap detection.
     down_at: HashMap<TouchPointSlot, Instant>,
+    /// Most recent finger-down of the episode - the rolling anchor
+    /// of [`FINGER_ARRIVAL_WINDOW`]. Multi-finger gestures land
+    /// sequentially, so the deadline rolls with each new contact.
+    last_finger_down: Option<Instant>,
     /// Candidate tap: the simultaneous contact group waiting for a
     /// full lift within [`TAP_TOTAL`].
     pending_tap: Option<PendingTap>,
@@ -127,6 +141,12 @@ pub struct GestureTracker {
     /// corridor plus the finger assignment), retained for near
     /// misses too.
     diagnostics: Option<SpellDiagnostics>,
+    /// Spells eliminated from the live candidacy of the current
+    /// episode. `live_viable` re-normalizes the partial stroke
+    /// every frame, so a borderline spell can flicker in and out -
+    /// once it fails the corridor it stays out until the episode
+    /// ends (the candidacy readout is strictly monotonic).
+    eliminated: HashSet<SpellName>,
 }
 
 impl GestureTracker {
@@ -151,6 +171,30 @@ impl GestureTracker {
         let before = self.spells.len();
         self.spells.retain(|s| &s.name != name);
         self.spells.len() != before
+    }
+
+    /// Flips a spell's `enabled` flag - `false` when unknown.
+    pub fn set_spell_enabled(&mut self, name: &SpellName, enabled: bool) -> bool {
+        match self.spells.iter_mut().find(|s| &s.name == name) {
+            Some(spell) => {
+                spell.enabled = enabled;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Sets a spell's match corridor (`SetSpellCorridor` command) -
+    /// `false` when unknown. Session-scoped like `enabled`: the
+    /// store file keeps its value until `PersistSpells` runs.
+    pub fn set_spell_corridor(&mut self, name: &SpellName, corridor: Millimeters) -> bool {
+        match self.spells.iter_mut().find(|s| &s.name == name) {
+            Some(spell) => {
+                spell.corridor = corridor;
+                true
+            }
+            None => false,
+        }
     }
 
     /// The registered spells.
@@ -230,6 +274,89 @@ impl GestureTracker {
         })
     }
 
+    /// Spells still "in the race" of the in-progress episode -
+    /// enabled, live-armed, able to reach their finger count and
+    /// still inside the corridor as a stroke prefix
+    /// (`Spell::live_viable`; the overlay's candidate readout.
+    /// Matching itself stays post-hoc, a candidate carries no
+    /// score yet). A spell that fails the corridor check is latched
+    /// into `eliminated` so the candidacy shrinks monotonically -
+    /// partial-stroke renormalization would otherwise let
+    /// borderline spells flicker in and out.
+    pub fn live_candidates(&mut self, now: Instant) -> Vec<SpellCandidate> {
+        if self.trajectories.is_empty() && self.completed.is_empty() {
+            self.eliminated.clear();
+            self.last_finger_down = None;
+            return Vec::new();
+        }
+        // A spell still missing fingers after the arrival window
+        // cannot complete - the deadline rolls with each new
+        // finger-down, so sequential landings stay candidatable.
+        let deadline_expired = self
+            .last_finger_down
+            .is_some_and(|at| now.duration_since(at) > FINGER_ARRIVAL_WINDOW);
+        let strokes: Vec<Vec<Vec2<Millimeters>>> = self
+            .completed
+            .iter()
+            .map(|(_, points)| points.clone())
+            .chain(self.trajectories.values().map(|traj| traj.points.clone()))
+            .collect();
+        let candidates: Vec<SpellCandidate> = self
+            .spells
+            .iter()
+            .filter(|spell| spell.enabled)
+            .filter(|spell| spell.fingers.as_usize() >= strokes.len())
+            .filter(|spell| self.live_armed(spell, now))
+            .filter(|spell| !self.eliminated.contains(&spell.name))
+            .filter(|spell| !(spell.fingers.as_usize() > strokes.len() && deadline_expired))
+            .filter(|spell| spell.live_viable(&strokes))
+            .map(|spell| SpellCandidate {
+                name: spell.name.clone(),
+                corridor: spell.corridor,
+            })
+            .collect();
+        let failed: Vec<SpellName> = self
+            .spells
+            .iter()
+            .filter(|spell| spell.enabled && !self.eliminated.contains(&spell.name))
+            .filter(|spell| {
+                spell.fingers.as_usize() >= strokes.len()
+                    && self.live_armed(spell, now)
+                    && ((spell.fingers.as_usize() > strokes.len() && deadline_expired)
+                        || !spell.live_viable(&strokes))
+            })
+            .map(|spell| spell.name.clone())
+            .collect();
+        self.eliminated.extend(failed);
+        candidates
+    }
+
+    /// Per-spell arming against the live episode's facts - the
+    /// [`GestureTracker::episode_armed`] counterpart evaluated on
+    /// in-progress strokes (unlike `armed_episode_active`, `free`
+    /// spells count as armed: they still match at dispatch).
+    fn live_armed(&self, spell: &Spell, now: Instant) -> bool {
+        match &spell.arming {
+            SpellArming::Free => true,
+            SpellArming::ExclusiveZone { region } => {
+                self.trajectories
+                    .values()
+                    .all(|traj| traj.points.iter().all(|point| region.contains(point)))
+                    && self
+                        .completed
+                        .iter()
+                        .all(|(_, points)| points.iter().all(|point| region.contains(point)))
+            }
+            SpellArming::StartSpot { region } => self
+                .episode_first
+                .is_some_and(|point| region.contains(&point)),
+            SpellArming::FiveFingerTap { hand } => {
+                self.five_tap_armed(now) && self.hand_satisfied(hand)
+            }
+            SpellArming::TangibleChord { .. } => false,
+        }
+    }
+
     /// Whether the latched tap's identified hand satisfies a spell's
     /// `hand` binding - `None` accepts any tap (identified or not).
     fn hand_satisfied(&self, required: &Option<HandName>) -> bool {
@@ -289,6 +416,9 @@ impl GestureTracker {
         }
 
         for touch in &eligible {
+            if !self.trajectories.contains_key(&touch.slot) {
+                self.last_finger_down = Some(now);
+            }
             let traj = self.trajectories.entry(touch.slot).or_default();
             let Some(last) = traj.points.last() else {
                 traj.points.push(touch.pos);
@@ -351,9 +481,19 @@ impl GestureTracker {
 
     /// Arms spell training (`TrainSpell` command): episodes are
     /// captured as template repetitions instead of matched until
-    /// [`SPELL_TRAINING_REPETITIONS`] consistent ones land.
-    pub fn start_training(&mut self, name: SpellName, arming: SpellArming) {
-        self.training = Some(SpellTraining::new(name, arming));
+    /// `repetitions` consistent ones land (`None` → the default
+    /// [`SPELL_TRAINING_REPETITIONS`]).
+    pub fn start_training(
+        &mut self,
+        name: SpellName,
+        arming: SpellArming,
+        repetitions: Option<usize>,
+    ) {
+        self.training = Some(SpellTraining::new(
+            name,
+            arming,
+            repetitions.unwrap_or(SPELL_TRAINING_REPETITIONS),
+        ));
     }
 
     /// Whether a training session is currently capturing.
@@ -361,10 +501,12 @@ impl GestureTracker {
         self.training.is_some()
     }
 
-    /// Repetitions the active training session captured - `None`
-    /// while no `TrainSpell` session is armed.
-    pub fn training_progress(&self) -> Option<usize> {
-        self.training.as_ref().map(|training| training.captured())
+    /// Repetitions the active training session captured and its
+    /// target - `None` while no `TrainSpell` session is armed.
+    pub fn training_progress(&self) -> Option<(usize, usize)> {
+        self.training
+            .as_ref()
+            .map(|training| (training.captured(), training.target()))
     }
 
     /// Match evaluation of the last dispatched episode - the best
@@ -604,6 +746,7 @@ mod tests {
     use smearor_commons_geometry::Millimeters;
     use smearor_commons_geometry::RotationRad;
     use smearor_commons_geometry::Vec2;
+    use std::time::Duration;
     use std::time::Instant;
     use tangible_objects_model::FingerCount;
     use tangible_objects_model::FrameCount;
@@ -698,7 +841,7 @@ mod tests {
     #[test]
     fn training_derives_template_and_corridor() {
         let mut tracker = GestureTracker::new();
-        tracker.start_training(SpellName::new("learned-v"), SpellArming::Free);
+        tracker.start_training(SpellName::new("learned-v"), SpellArming::Free, None);
         let now = Instant::now();
         // Three repetitions at slight offsets - each returns None
         // (the episode is captured, not matched).
@@ -810,6 +953,112 @@ mod tests {
         let now = Instant::now();
         // The stroke starts inside but crosses the zone boundary.
         assert!(draw_v(&mut tracker, (100.0, 100.0), now).is_none());
+    }
+
+    /// Three identical V strokes spaced 100 mm apart - a
+    /// three-finger spell every V-prefixed live stroke stays viable
+    /// for until the finger count or the deadline says otherwise.
+    fn three_finger_spell() -> Spell {
+        let mut spell = v_spell(SpellArming::Free);
+        spell.name = SpellName::new("tri");
+        spell.fingers = FingerCount::new(3);
+        spell.strokes = (0..3)
+            .map(|k| {
+                let x = k as f64 * 100.0;
+                StrokePolyline::new(vec![
+                    Vec2::new(x, 0.0),
+                    Vec2::new(x + 30.0, 40.0),
+                    Vec2::new(x + 60.0, 0.0),
+                ])
+            })
+            .collect();
+        spell
+    }
+
+    /// Feeds `points` to slot 0 across successive frames 10 ms
+    /// apart starting at `t0`.
+    fn feed(tracker: &mut GestureTracker, points: &[(f64, f64)], t0: Instant) {
+        for (i, &(x, y)) in points.iter().enumerate() {
+            tracker.observe_frame(
+                &[touch(0, x, y)],
+                &[],
+                t0 + Duration::from_millis(i as u64 * 10),
+                &[],
+            );
+        }
+    }
+
+    #[test]
+    fn finger_deadline_drops_underfilled_spells() {
+        // One finger down on a three-finger spell: in the race
+        // while more fingers could land, out after the window.
+        let mut tracker = GestureTracker::new();
+        tracker.add_spell(three_finger_spell());
+        let t0 = Instant::now();
+        feed(
+            &mut tracker,
+            &[(100.0, 100.0), (115.0, 120.0), (130.0, 140.0)],
+            t0,
+        );
+        let candidates = tracker.live_candidates(t0 + Duration::from_millis(200));
+        assert!(candidates.iter().any(|c| c.name.as_str() == "tri"));
+        let candidates = tracker.live_candidates(t0 + Duration::from_millis(600));
+        assert!(candidates.iter().all(|c| c.name.as_str() != "tri"));
+    }
+
+    #[test]
+    fn finger_deadline_rolls_with_new_fingers() {
+        // The window measures from the *latest* finger-down - the
+        // three-finger spell keeps a finger outstanding, so only a
+        // rolling deadline keeps it a candidate.
+        let mut tracker = GestureTracker::new();
+        tracker.add_spell(three_finger_spell());
+        let t0 = Instant::now();
+        feed(
+            &mut tracker,
+            &[(100.0, 100.0), (115.0, 120.0), (130.0, 140.0)],
+            t0,
+        );
+        // Second finger lands at t0+400 - inside the window.
+        let t1 = t0 + Duration::from_millis(400);
+        tracker.observe_frame(
+            &[touch(0, 130.0, 140.0), touch(1, 200.0, 100.0)],
+            &[],
+            t1,
+            &[],
+        );
+        // t0+800 is past the first finger's window but inside the
+        // second's - the spell must still be a candidate.
+        let candidates = tracker.live_candidates(t0 + Duration::from_millis(800));
+        assert!(candidates.iter().any(|c| c.name.as_str() == "tri"));
+    }
+
+    #[test]
+    fn finger_deadline_latches_elimination() {
+        // A deadline-dropped spell stays out - a late finger does
+        // not resurrect the candidacy.
+        let mut tracker = GestureTracker::new();
+        let mut spell = three_finger_spell();
+        spell.fingers = FingerCount::new(2);
+        spell.strokes.truncate(2);
+        tracker.add_spell(spell);
+        let t0 = Instant::now();
+        feed(
+            &mut tracker,
+            &[(100.0, 100.0), (115.0, 120.0), (130.0, 140.0)],
+            t0,
+        );
+        let candidates = tracker.live_candidates(t0 + Duration::from_millis(600));
+        assert!(candidates.iter().all(|c| c.name.as_str() != "tri"));
+        // Second finger at t0+700 - too late; the spell stays out.
+        tracker.observe_frame(
+            &[touch(0, 140.0, 150.0), touch(1, 200.0, 100.0)],
+            &[],
+            t0 + Duration::from_millis(700),
+            &[],
+        );
+        let candidates = tracker.live_candidates(t0 + Duration::from_millis(720));
+        assert!(candidates.iter().all(|c| c.name.as_str() != "tri"));
     }
 
     #[test]

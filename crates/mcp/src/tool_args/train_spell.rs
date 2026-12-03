@@ -13,4 +13,7 @@ pub struct TrainSpellArgs {
     /// TOML (e.g. `type = "five-finger-tap"` or
     /// `type = "start-spot"` + `[region]`); `null`/empty = `free`.
     pub arming: Option<String>,
+    /// Repetitions to capture before the spell is derived -
+    /// `null` = the default (3).
+    pub repetitions: Option<u32>,
 }

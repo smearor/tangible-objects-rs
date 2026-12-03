@@ -33,10 +33,13 @@ mod parameters_card;
 mod passthrough;
 mod pattern_style;
 mod profiles_card;
+mod sankey;
 mod scene_palette;
 mod seats_card;
 mod shared_state;
+mod spell_row;
 mod spell_training_card;
+mod spells_card;
 mod touches_card;
 mod training_card;
 mod visualization_card;
@@ -221,6 +224,7 @@ pub fn run_gui(
         );
         let (field_sets_body, field_sets_badge) =
             field_sets_card::create_field_sets_card(&state_app);
+        let (spells_body, spells_badge) = spells_card::create_spells_card(&state_app);
         let (seats_body, seats_badge) = seats_card::create_seats_card(&state_app, &board);
         let _ = board.add_card_with_id(
             "info",
@@ -317,6 +321,13 @@ pub fn run_gui(
                 fl!(language_loader(), "card-field-sets-title"),
                 CardAnchor::TopCenter,
                 Some(field_sets_badge),
+            ),
+            (
+                "spells",
+                spells_body,
+                fl!(language_loader(), "card-spells-title"),
+                CardAnchor::TopCenter,
+                Some(spells_badge),
             ),
             (
                 "dead-zones",

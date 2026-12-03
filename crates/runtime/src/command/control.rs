@@ -86,6 +86,10 @@ pub enum ControlCommand {
         name: SpellName,
         /// Arming the finished spell carries.
         arming: SpellArming,
+        /// Repetitions to capture before deriving template and
+        /// corridor - `None` uses the engine's default
+        /// (`SPELL_TRAINING_REPETITIONS`).
+        repetitions: Option<usize>,
     },
     /// Start a recording session writing `<base_path>.jsonl` (frames) and
     /// `<base_path>.evtest` (raw events).
@@ -254,6 +258,30 @@ pub enum ControlCommand {
         /// Spell to remove.
         name: SpellName,
     },
+    /// Enables or pauses a spell's gesture matching - the spell stays
+    /// registered; a disabled spell stops withholding contacts until
+    /// re-enabled. Session-scoped: `spells.d` keeps the file flag.
+    SetSpellEnabled {
+        /// Spell to toggle.
+        name: SpellName,
+        /// Whether the spell matches gestures.
+        enabled: bool,
+    },
+    /// Adjusts a spell's match tolerance - the maximum per-stroke
+    /// Fréchet deviation a gesture may have. Session-scoped like
+    /// `SetSpellEnabled`: `spells.d` keeps the file value until
+    /// `PersistSpells` commits it.
+    SetSpellCorridor {
+        /// Spell to adjust.
+        name: SpellName,
+        /// New corridor in millimeters.
+        corridor: Millimeters,
+    },
+    /// Reconcile `spells.d` with the live spell set: writes a store
+    /// file per registered spell and removes store entries whose
+    /// spell is no longer registered - the spells card's Save button,
+    /// committing session toggles and removals in one shot.
+    PersistSpells,
     /// Remove a registered handprint by name
     /// (`Registration::HandProfile` undo, SPELLS.md's per-user
     /// spells).

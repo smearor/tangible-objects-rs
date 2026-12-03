@@ -17,6 +17,8 @@ use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 
 use crate::language_loader;
+use crate::sankey::feed_sankey;
+use crate::sankey::sankey_area;
 use crate::shared_state::SharedState;
 
 /// Rows are reserved in chunks of this size and never removed once
@@ -38,7 +40,10 @@ struct TouchRow {
 /// Builds the touches-card content: `slot | tracking id | x,y mm`
 /// rows on a persistent grid sized in `TOUCH_ROW_CHUNK` chunks (grown
 /// ahead, never shrunk) so the card does not resize as contacts come
-/// and go; cell contents updated every 100 ms.
+/// and go; cell contents updated every 100 ms. Below the grid the
+/// pipeline Sankey (`sankey.rs`) attributes each frame's contacts to
+/// their sinks - ingest filters, figures, fields, gestures,
+/// forwarding.
 pub fn create_touches_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     let grid = Grid::new();
     grid.set_column_spacing(12);
@@ -73,9 +78,11 @@ pub fn create_touches_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     grid.attach(&empty_label, 0, 1, 3, 1);
 
     let rows: Rc<RefCell<Vec<TouchRow>>> = Rc::new(RefCell::new(Vec::new()));
+    let (sankey, sankey_flows) = sankey_area();
     let state_tick = state.clone();
     let rows_tick = rows.clone();
     let grid_tick = grid.clone();
+    let sankey_tick = sankey.clone();
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
@@ -104,6 +111,7 @@ pub fn create_touches_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
             });
         }
         empty_label.set_visible(s.touches.is_empty());
+        feed_sankey(&s, &sankey_flows, &sankey_tick);
         for (index, row) in rows.iter().enumerate() {
             match s.touches.get(index) {
                 Some(touch) => {
@@ -125,5 +133,6 @@ pub fn create_touches_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
 
     let body = GtkBox::new(Orientation::Vertical, 0);
     body.append(&grid);
+    body.append(&sankey);
     body
 }

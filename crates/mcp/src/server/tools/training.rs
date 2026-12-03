@@ -50,6 +50,7 @@ impl EngineMcp {
             .send_command(ControlCommand::TrainSpell {
                 name: args.name.clone(),
                 arming,
+                repetitions: args.repetitions.map(|count| count as usize),
             })
             .await
             .map_err(|_| ErrorData::internal_error("device loop is not running", None))?;

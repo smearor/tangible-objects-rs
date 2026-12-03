@@ -34,9 +34,17 @@ pub struct EngineFrame {
     /// the pruning ratio is observable as this count versus the
     /// unpruned C(touches, k) per pattern (SPATIAL_CLUSTERING.md).
     pub candidates_tested: CandidateCount,
+    /// Contacts on the input at frame start, before ingest
+    /// filtering - the Sankey's stage-0 input count.
+    pub incoming: ContactCount,
+    /// Contacts dropped by edge-margin ghost filtering this frame.
+    pub edge_filtered: ContactCount,
     /// Contacts dropped by dead-zone filtering this frame - the
     /// ingest-level suppression count (edge-margin ghosts excluded).
     pub dead_zone_filtered: ContactCount,
+    /// Contacts withheld by `suppress`-enabled field sets this
+    /// frame (on the post-filter touch set).
+    pub field_suppressed: ContactCount,
     /// Per-zone attribution of the contacts the filter saw: every
     /// contact inside a zone's circle, on the post-edge touch set -
     /// for disabled zones too (they observe; their hit history

@@ -38,6 +38,7 @@ use tangible_objects_model::SeatSessionName;
 use tangible_objects_model::SeatTracker;
 use tangible_objects_model::SessionMetrics;
 use tangible_objects_model::SetTracker;
+use tangible_objects_model::SlotSet;
 use tangible_objects_model::Spell;
 use tangible_objects_model::TableTopSeat;
 use tangible_objects_model::TangibleSet;
@@ -107,9 +108,24 @@ pub struct EngineRuntime {
     /// embedded in every snapshot.
     dead_zones: Vec<DeadZone>,
     spells: Vec<Spell>,
+    /// Contacts on the input at frame start, before ingest
+    /// filtering - forwarded into every snapshot.
+    incoming: ContactCount,
+    /// Contacts dropped by edge-margin ghost filtering on the last
+    /// processed frame - forwarded into every snapshot.
+    edge_filtered: ContactCount,
     /// Contacts dropped by dead-zone filtering on the last processed
     /// frame - forwarded into every snapshot.
     dead_zone_filtered: ContactCount,
+    /// Contacts withheld by `suppress`-enabled field sets on the
+    /// last processed frame - forwarded into every snapshot.
+    field_suppressed: ContactCount,
+    /// Slots gesture detection held open on the last processed
+    /// frame - forwarded into every snapshot.
+    gesture_slots: SlotSet,
+    /// Slots gesture detection consumed on the last processed
+    /// frame - forwarded into every snapshot.
+    consumed_slots: SlotSet,
     /// Profile list shared with the handle - registrations at runtime
     /// must be visible to interface readers (`RwLock`, not `watch`).
     profiles: Arc<RwLock<Vec<ProfileInfo>>>,
@@ -230,7 +246,12 @@ impl EngineRuntime {
             field_sets: Vec::new(),
             dead_zones: Vec::new(),
             spells: Vec::new(),
+            incoming: ContactCount::default(),
+            edge_filtered: ContactCount::default(),
             dead_zone_filtered: ContactCount::default(),
+            field_suppressed: ContactCount::default(),
+            gesture_slots: SlotSet::default(),
+            consumed_slots: SlotSet::default(),
             profiles: profiles.clone(),
             metrics: SessionMetrics::default(),
             frame_meter: FrameMeter::new(),
@@ -496,7 +517,12 @@ impl EngineRuntime {
     pub fn publish(&mut self, frame: &EngineFrame, tracked: TrackedSet<'_>) {
         let actions = self.set_tracker.update(tracked);
         let seat_events = self.seats_mut().update(tracked);
+        self.incoming = frame.incoming;
+        self.edge_filtered = frame.edge_filtered;
         self.dead_zone_filtered = frame.dead_zone_filtered;
+        self.field_suppressed = frame.field_suppressed;
+        self.gesture_slots = frame.gesture_slots.clone();
+        self.consumed_slots = frame.consumed_slots.clone();
         let touches_changed = frame
             .events
             .iter()
@@ -532,7 +558,12 @@ impl EngineRuntime {
             dead_zones: self.dead_zones.clone(),
             spells: self.spells.clone(),
             seat_sessions: self.seats().sessions().to_vec(),
+            incoming: self.incoming,
+            edge_filtered: self.edge_filtered,
             dead_zone_filtered: self.dead_zone_filtered,
+            field_suppressed: self.field_suppressed,
+            gesture_slots: self.gesture_slots.clone(),
+            consumed_slots: self.consumed_slots.clone(),
             metrics: self.metrics.clone(),
             message: self.message.clone(),
             #[cfg(feature = "gui")]
@@ -598,7 +629,12 @@ impl EngineRuntime {
             dead_zones: self.dead_zones.clone(),
             spells: self.spells.clone(),
             seat_sessions: self.seats().sessions().to_vec(),
+            incoming: self.incoming,
+            edge_filtered: self.edge_filtered,
             dead_zone_filtered: self.dead_zone_filtered,
+            field_suppressed: self.field_suppressed,
+            gesture_slots: self.gesture_slots.clone(),
+            consumed_slots: self.consumed_slots.clone(),
             metrics: self.metrics.clone(),
             message: self.message.clone(),
             #[cfg(feature = "gui")]
@@ -995,7 +1031,10 @@ mod tests {
             consumed_slots: SlotSet::default(),
             ran_generic: true,
             candidates_tested: 0.into(),
+            incoming: ContactCount::default(),
+            edge_filtered: ContactCount::default(),
             dead_zone_filtered: ContactCount::default(),
+            field_suppressed: ContactCount::default(),
             dead_zone_hits: Vec::new(),
         }
     }

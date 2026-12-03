@@ -121,6 +121,48 @@ pub(crate) fn save_dead_zones(engine: &Engine) -> usize {
     written
 }
 
+/// Persists the live spell set into `spells.d` - the spells card's
+/// Save button reconciles session changes (enabled toggles, runtime
+/// unregistrations) the way `PersistDeadZones` reconciles zones:
+/// one store file per registered spell, stale entries removed.
+/// Returns the number of written files.
+pub(crate) fn save_spells(engine: &Engine) -> usize {
+    let Some(store) = runtime_store_dir("spells.d") else {
+        return 0;
+    };
+    let spells = engine.spells();
+    let mut written = 0usize;
+    for spell in spells {
+        let name = spell.name.as_str();
+        match std::fs::create_dir_all(&store)
+            .and_then(|_| spell.save(&store.join(format!("{name}.toml"))))
+        {
+            Ok(()) => {
+                written += 1;
+                info!(name, "spell persisted");
+            }
+            Err(e) => warn!(error = %e, name, "persist failed"),
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&store) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let stale = path.extension().is_some_and(|ext| ext == "toml")
+                && path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .is_some_and(|stem| !spells.iter().any(|spell| spell.name.as_str() == stem));
+            if stale {
+                match std::fs::remove_file(&path) {
+                    Ok(()) => info!(path = %path.display(), "spell store entry removed"),
+                    Err(e) => warn!(error = %e, path = %path.display(), "unpersist failed"),
+                }
+            }
+        }
+    }
+    written
+}
+
 /// Rewrites each loaded profile's `enabled`/`color` from the live
 /// engine state - the profiles card's Save button persists the
 /// runtime overrides (`SetProfileEnabled`/`SetProfileColor`) back to

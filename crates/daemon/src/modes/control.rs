@@ -24,6 +24,7 @@ use super::interfaces::Interfaces;
 use super::store::persist_registration;
 use super::store::save_dead_zones;
 use super::store::save_profile_states;
+use super::store::save_spells;
 use super::store::unpersist;
 
 /// Spawns the selected interface endpoints (GraphQL/D-Bus/MCP, Phase 2).
@@ -67,10 +68,15 @@ pub(crate) fn drain_control_commands(
                     "Training '{name}': place the figure and hold still"
                 )));
             }
-            ControlCommand::TrainSpell { name, arming } => {
-                engine.start_spell_training(name.clone(), arming);
+            ControlCommand::TrainSpell {
+                name,
+                arming,
+                repetitions,
+            } => {
+                engine.start_spell_training(name.clone(), arming, repetitions);
                 runtime.set_message(Some(format!(
-                    "Spell training '{name}': draw the gesture {SPELL_TRAINING_REPETITIONS}x"
+                    "Spell training '{name}': draw the gesture {}x",
+                    repetitions.unwrap_or(SPELL_TRAINING_REPETITIONS)
                 )));
             }
             ControlCommand::StartRecording { base_path, label } => {
@@ -422,6 +428,26 @@ pub(crate) fn apply_registration(
             } else {
                 warn!(%name, "spell not found");
             }
+        }
+        ControlCommand::SetSpellEnabled { name, enabled } => {
+            if engine.set_spell_enabled(&name, enabled) {
+                runtime.set_spells(engine.spells().to_vec());
+                info!(%name, %enabled, "spell enabled toggled");
+            } else {
+                warn!(%name, "spell not found");
+            }
+        }
+        ControlCommand::SetSpellCorridor { name, corridor } => {
+            if engine.set_spell_corridor(&name, corridor) {
+                runtime.set_spells(engine.spells().to_vec());
+                info!(%name, corridor = %corridor.as_f64(), "spell corridor set");
+            } else {
+                warn!(%name, "spell not found");
+            }
+        }
+        ControlCommand::PersistSpells => {
+            let written = save_spells(engine);
+            info!(written, "spells persisted");
         }
         ControlCommand::UnregisterHandProfile { name } => {
             if engine.remove_hand(&name) {

@@ -26,6 +26,11 @@ pub struct SpellDiagnostics {
     pub score: Millimeters,
     /// Whether `score` landed inside `corridor`.
     pub matched: bool,
+    /// Whether the episode's finger-down constellation fitted the
+    /// template's start constellation (hand-plausible and inside
+    /// the scaled corridor) - `matched` requires it on top of the
+    /// shape score.
+    pub constellation_ok: bool,
     /// Per-trajectory results ordered by episode stroke index -
     /// each entry names the assigned template stroke and its
     /// Fréchet deviation.

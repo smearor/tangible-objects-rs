@@ -11,6 +11,12 @@ use smearor_commons_geometry::Vec2;
 /// cheap enough to run the Fréchet scan per frame (SPELLS.md).
 pub const STROKE_SAMPLES: usize = 64;
 
+/// How close a sample must land to an earlier one to count as a
+/// path revisit, in normalized millimeters (20 % of the reference
+/// extent). Deliberately NOT the match corridor - a loose corridor
+/// can span most of the shape and would mark everything a revisit.
+pub const RETRACE_RADIUS_MM: f64 = 12.0;
+
 /// A stroke as an ordered polyline in millimeters.
 ///
 /// Templates live in *pattern space*: origin at the first point,
@@ -111,6 +117,83 @@ impl StrokePolyline {
         }
         Millimeters::new(prev[m - 1])
     }
+
+    /// Free-endpoint discrete Fréchet distance - the minimum leash
+    /// covering all of `self` against *some prefix* of `other`: the
+    /// dynamic program walks the full `self` path but may stop at
+    /// any `other` point. The "can this still be the beginning of
+    /// the template" check a live candidacy needs - a result above
+    /// the corridor means no Fréchet alignment within it is
+    /// possible, so the spell cannot match anymore.
+    pub fn prefix_frechet(&self, other: &Self) -> Millimeters {
+        let n = self.points.len();
+        let m = other.points.len();
+        if n == 0 || m == 0 {
+            return Millimeters::new(f64::INFINITY);
+        }
+        let mut prev = vec![f64::INFINITY; m];
+        let mut cur = vec![f64::INFINITY; m];
+        for (i, point) in self.points.iter().enumerate() {
+            for (j, o) in other.points.iter().enumerate() {
+                let d = point.distance(o).as_f64();
+                cur[j] = if i == 0 && j == 0 {
+                    d
+                } else {
+                    let best = (if i > 0 { prev[j] } else { f64::INFINITY })
+                        .min(if j > 0 { prev[j - 1] } else { f64::INFINITY })
+                        .min(if j > 0 { cur[j - 1] } else { f64::INFINITY });
+                    d.max(best)
+                };
+            }
+            std::mem::swap(&mut prev, &mut cur);
+        }
+        // The walk may end anywhere on the template - the minimum
+        // over the last `self` row is the best prefix alignment.
+        Millimeters::new(prev.iter().copied().fold(f64::INFINITY, f64::min))
+    }
+
+    /// Fraction of samples that land within `radius` of an earlier
+    /// sample at least `2*radius` of arc length back - how much the
+    /// path doubles back onto itself. A circle only retraces at its
+    /// very end; a stroke that turns around mid-path retraces ~half
+    /// its points. [`crate::Spell::live_viable`] compares this
+    /// against the template's own retrace ratio so legitimately
+    /// self-overlapping templates (U-legs, figure-eights) stay
+    /// matchable while an out-and-back stroke gets evicted - a
+    /// prefix check alone cannot see topology, only distances.
+    /// `radius` should be [`RETRACE_RADIUS_MM`], not the match
+    /// corridor - a corridor spanning most of the shape would mark
+    /// everything a revisit. The look-back is measured in arc
+    /// length, not index gap - dense straight segments must not
+    /// count as backtracking.
+    pub fn retrace_ratio(&self, radius: Millimeters) -> f64 {
+        if self.points.is_empty() {
+            return 0.0;
+        }
+        // Arc distance covered at each sample - a revisit only
+        // counts against positions far enough along the path back.
+        let mut arc = Vec::with_capacity(self.points.len());
+        arc.push(0.0_f64);
+        for window in self.points.windows(2) {
+            arc.push(arc.last().copied().unwrap_or(0.0) + window[0].distance(&window[1]).as_f64());
+        }
+        let min_arc = radius.as_f64() * 2.0;
+        let retraced = self
+            .points
+            .iter()
+            .enumerate()
+            .filter(|(index, point)| {
+                self.points[..*index]
+                    .iter()
+                    .enumerate()
+                    .any(|(earlier_index, earlier)| {
+                        arc[*index] - arc[earlier_index] >= min_arc
+                            && point.distance(earlier).as_f64() <= radius.as_f64()
+                    })
+            })
+            .count();
+        retraced as f64 / self.points.len() as f64
+    }
 }
 
 #[cfg(test)]
@@ -163,5 +246,21 @@ mod tests {
         // Reversed direction: Frechet enforces monotonic progress -
         // the distance is the stroke length, not zero.
         assert!(a.frechet(&b).as_f64() > 40.0);
+    }
+
+    #[test]
+    fn prefix_of_template_scores_near_zero() {
+        let template = stroke(&[(0.0, 0.0), (30.0, 40.0), (60.0, 0.0)]).resampled();
+        let partial = stroke(&[(0.0, 0.0), (30.0, 40.0)]).resampled();
+        // The live half of the V hugs the template's first leg -
+        // the free endpoint must not count the uncovered rest.
+        assert!(partial.prefix_frechet(&template).as_f64() < 1.0);
+    }
+
+    #[test]
+    fn deviating_prefix_fails_corridor() {
+        let template = stroke(&[(0.0, 0.0), (30.0, 40.0), (60.0, 0.0)]).resampled();
+        let wrong = stroke(&[(0.0, 0.0), (0.0, 50.0)]).resampled();
+        assert!(wrong.prefix_frechet(&template).as_f64() > 20.0);
     }
 }
