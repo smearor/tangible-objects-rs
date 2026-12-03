@@ -50,13 +50,14 @@
 <a href=#50 id=50 data-nosnippet>50</a>            .send_command(ControlCommand::TrainSpell {
 <a href=#51 id=51 data-nosnippet>51</a>                name: args.name.clone(),
 <a href=#52 id=52 data-nosnippet>52</a>                arming,
-<a href=#53 id=53 data-nosnippet>53</a>            })
-<a href=#54 id=54 data-nosnippet>54</a>            .<span class="kw">await
-<a href=#55 id=55 data-nosnippet>55</a>            </span>.map_err(|<span class="kw">_</span>| ErrorData::internal_error(<span class="string">"device loop is not running"</span>, <span class="prelude-val">None</span>))<span class="question-mark">?</span>;
-<a href=#56 id=56 data-nosnippet>56</a>        <span class="prelude-val">Ok</span>(CallToolResult::success(<span class="macro">vec!</span>[ContentBlock::text(<span class="macro">format!</span>(
-<a href=#57 id=57 data-nosnippet>57</a>            <span class="string">"spell training started for '{}'"</span>,
-<a href=#58 id=58 data-nosnippet>58</a>            args.name
-<a href=#59 id=59 data-nosnippet>59</a>        ))]))
-<a href=#60 id=60 data-nosnippet>60</a>    }
-<a href=#61 id=61 data-nosnippet>61</a>}
+<a href=#53 id=53 data-nosnippet>53</a>                repetitions: args.repetitions.map(|count| count <span class="kw">as </span>usize),
+<a href=#54 id=54 data-nosnippet>54</a>            })
+<a href=#55 id=55 data-nosnippet>55</a>            .<span class="kw">await
+<a href=#56 id=56 data-nosnippet>56</a>            </span>.map_err(|<span class="kw">_</span>| ErrorData::internal_error(<span class="string">"device loop is not running"</span>, <span class="prelude-val">None</span>))<span class="question-mark">?</span>;
+<a href=#57 id=57 data-nosnippet>57</a>        <span class="prelude-val">Ok</span>(CallToolResult::success(<span class="macro">vec!</span>[ContentBlock::text(<span class="macro">format!</span>(
+<a href=#58 id=58 data-nosnippet>58</a>            <span class="string">"spell training started for '{}'"</span>,
+<a href=#59 id=59 data-nosnippet>59</a>            args.name
+<a href=#60 id=60 data-nosnippet>60</a>        ))]))
+<a href=#61 id=61 data-nosnippet>61</a>    }
+<a href=#62 id=62 data-nosnippet>62</a>}
 </code></pre></div></section></main></body></html>

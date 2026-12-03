@@ -146,171 +146,187 @@
 <a href=#146 id=146 data-nosnippet>146</a>        param_entry_kind.set_placeholder_text(<span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>placeholder));
 <a href=#147 id=147 data-nosnippet>147</a>    });
 <a href=#148 id=148 data-nosnippet>148</a>
-<a href=#149 id=149 data-nosnippet>149</a>    <span class="kw">let </span>start_btn = Button::with_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"spell-train-start"</span>));
-<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">let </span>status = Label::new(<span class="prelude-val">Some</span>(<span class="string">""</span>));
-<a href=#151 id=151 data-nosnippet>151</a>    status.set_halign(Align::Start);
-<a href=#152 id=152 data-nosnippet>152</a>
-<a href=#153 id=153 data-nosnippet>153</a>    <span class="kw">let </span>state_start = state.clone();
-<a href=#154 id=154 data-nosnippet>154</a>    <span class="kw">let </span>status_start = status.clone();
-<a href=#155 id=155 data-nosnippet>155</a>    <span class="kw">let </span>name_entry_start = name_entry.clone();
-<a href=#156 id=156 data-nosnippet>156</a>    <span class="kw">let </span>arming_start = arming.clone();
-<a href=#157 id=157 data-nosnippet>157</a>    <span class="kw">let </span>param_entry_start = param_entry.clone();
-<a href=#158 id=158 data-nosnippet>158</a>    start_btn.connect_clicked(<span class="kw">move </span>|<span class="kw">_</span>| {
-<a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">let </span>name = name_entry_start.text().to_string();
-<a href=#160 id=160 data-nosnippet>160</a>        <span class="kw">if </span>name.trim().is_empty() {
-<a href=#161 id=161 data-nosnippet>161</a>            <span class="kw">return</span>;
-<a href=#162 id=162 data-nosnippet>162</a>        }
-<a href=#163 id=163 data-nosnippet>163</a>        <span class="kw">match </span>parse_arming(arming_start.selected(), <span class="kw-2">&amp;</span>param_entry_start.text()) {
-<a href=#164 id=164 data-nosnippet>164</a>            <span class="prelude-val">Ok</span>(arming) =&gt; send_command(
-<a href=#165 id=165 data-nosnippet>165</a>                <span class="kw-2">&amp;</span>state_start,
-<a href=#166 id=166 data-nosnippet>166</a>                ControlCommand::TrainSpell {
-<a href=#167 id=167 data-nosnippet>167</a>                    name: SpellName::new(<span class="kw-2">&amp;</span>name),
-<a href=#168 id=168 data-nosnippet>168</a>                    arming,
-<a href=#169 id=169 data-nosnippet>169</a>                },
-<a href=#170 id=170 data-nosnippet>170</a>            ),
-<a href=#171 id=171 data-nosnippet>171</a>            <span class="prelude-val">Err</span>(error) =&gt; status_start.set_label(<span class="kw-2">&amp;</span>error),
-<a href=#172 id=172 data-nosnippet>172</a>        }
-<a href=#173 id=173 data-nosnippet>173</a>    });
-<a href=#174 id=174 data-nosnippet>174</a>
-<a href=#175 id=175 data-nosnippet>175</a>    <span class="kw">let </span>body = GtkBox::new(Orientation::Vertical, <span class="number">6</span>);
-<a href=#176 id=176 data-nosnippet>176</a>    body.append(<span class="kw-2">&amp;</span>name_entry);
-<a href=#177 id=177 data-nosnippet>177</a>    body.append(<span class="kw-2">&amp;</span>arming);
-<a href=#178 id=178 data-nosnippet>178</a>    body.append(<span class="kw-2">&amp;</span>param_entry);
-<a href=#179 id=179 data-nosnippet>179</a>    body.append(<span class="kw-2">&amp;</span>start_btn);
-<a href=#180 id=180 data-nosnippet>180</a>    body.append(<span class="kw-2">&amp;</span>status);
-<a href=#181 id=181 data-nosnippet>181</a>
-<a href=#182 id=182 data-nosnippet>182</a>    <span class="comment">// Progress line: repetitions captured while a `TrainSpell`
-<a href=#183 id=183 data-nosnippet>183</a>    // session is armed; `Some -&gt; None` means the session finished
-<a href=#184 id=184 data-nosnippet>184</a>    // and the spell got registered persistently.
-<a href=#185 id=185 data-nosnippet>185</a>    </span><span class="kw">let </span>state_tick = state.clone();
-<a href=#186 id=186 data-nosnippet>186</a>    <span class="kw">let </span><span class="kw-2">mut </span>was_training = <span class="bool-val">false</span>;
-<a href=#187 id=187 data-nosnippet>187</a>    gtk4::glib::timeout_add_local(Duration::from_millis(<span class="number">100</span>), <span class="kw">move </span>|| {
-<a href=#188 id=188 data-nosnippet>188</a>        <span class="kw">let </span>s = <span class="kw">match </span>state_tick.lock() {
-<a href=#189 id=189 data-nosnippet>189</a>            <span class="prelude-val">Ok</span>(s) =&gt; s,
-<a href=#190 id=190 data-nosnippet>190</a>            <span class="prelude-val">Err</span>(<span class="kw">_</span>) =&gt; <span class="kw">return </span>ControlFlow::Continue,
-<a href=#191 id=191 data-nosnippet>191</a>        };
-<a href=#192 id=192 data-nosnippet>192</a>        <span class="kw">match </span>s.spell_training_progress {
-<a href=#193 id=193 data-nosnippet>193</a>            <span class="prelude-val">Some</span>(captured) =&gt; {
-<a href=#194 id=194 data-nosnippet>194</a>                was_training = <span class="bool-val">true</span>;
-<a href=#195 id=195 data-nosnippet>195</a>                status.set_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(
-<a href=#196 id=196 data-nosnippet>196</a>                    language_loader(),
-<a href=#197 id=197 data-nosnippet>197</a>                    <span class="string">"spell-train-progress"</span>,
-<a href=#198 id=198 data-nosnippet>198</a>                    captured = (captured <span class="kw">as </span>i64),
-<a href=#199 id=199 data-nosnippet>199</a>                    total = (SPELL_TRAINING_REPETITIONS <span class="kw">as </span>i64)
-<a href=#200 id=200 data-nosnippet>200</a>                ));
-<a href=#201 id=201 data-nosnippet>201</a>            }
-<a href=#202 id=202 data-nosnippet>202</a>            <span class="prelude-val">None </span><span class="kw">if </span>was_training =&gt; {
-<a href=#203 id=203 data-nosnippet>203</a>                was_training = <span class="bool-val">false</span>;
-<a href=#204 id=204 data-nosnippet>204</a>                status.set_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"spell-train-done"</span>));
-<a href=#205 id=205 data-nosnippet>205</a>            }
-<a href=#206 id=206 data-nosnippet>206</a>            <span class="prelude-val">None </span>=&gt; {
-<a href=#207 id=207 data-nosnippet>207</a>                status.set_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"spell-train-hint"</span>));
-<a href=#208 id=208 data-nosnippet>208</a>            }
-<a href=#209 id=209 data-nosnippet>209</a>        }
-<a href=#210 id=210 data-nosnippet>210</a>        ControlFlow::Continue
-<a href=#211 id=211 data-nosnippet>211</a>    });
-<a href=#212 id=212 data-nosnippet>212</a>
-<a href=#213 id=213 data-nosnippet>213</a>    body
-<a href=#214 id=214 data-nosnippet>214</a>}
-<a href=#215 id=215 data-nosnippet>215</a>
-<a href=#216 id=216 data-nosnippet>216</a><span class="doccomment">/// Board id of the spell-training card - the mode watcher
-<a href=#217 id=217 data-nosnippet>217</a>/// adds/removes it like the profile training card.
-<a href=#218 id=218 data-nosnippet>218</a></span><span class="kw">const </span>SPELL_TRAINING_CARD_ID: <span class="kw-2">&amp;</span>str = <span class="string">"spell-training"</span>;
-<a href=#219 id=219 data-nosnippet>219</a>
-<a href=#220 id=220 data-nosnippet>220</a><span class="doccomment">/// The spell-training card's color scheme: a muted violet header
-<a href=#221 id=221 data-nosnippet>221</a>/// marks gesture capture - distinct from the profile card's green.
-<a href=#222 id=222 data-nosnippet>222</a></span><span class="kw">fn </span>spell_training_palette() -&gt; CardPalette {
-<a href=#223 id=223 data-nosnippet>223</a>    <span class="kw">let </span><span class="kw-2">mut </span>palette = CardPalette::new();
-<a href=#224 id=224 data-nosnippet>224</a>    palette.insert(CardColor::Header, Color::&lt;f64&gt;::new(<span class="number">0.25</span>, <span class="number">0.15</span>, <span class="number">0.35</span>));
-<a href=#225 id=225 data-nosnippet>225</a>    palette
-<a href=#226 id=226 data-nosnippet>226</a>}
-<a href=#227 id=227 data-nosnippet>227</a>
-<a href=#228 id=228 data-nosnippet>228</a><span class="doccomment">/// Poll cadence for mode changes (same 100 ms as the other card
-<a href=#229 id=229 data-nosnippet>229</a>/// syncs).
-<a href=#230 id=230 data-nosnippet>230</a></span><span class="kw">const </span>MODE_POLL: Duration = Duration::from_millis(<span class="number">100</span>);
+<a href=#149 id=149 data-nosnippet>149</a>    <span class="comment">// Repetitions spinner - how many consistent episodes the
+<a href=#150 id=150 data-nosnippet>150</a>    // session needs before deriving template and corridor.
+<a href=#151 id=151 data-nosnippet>151</a>    </span><span class="kw">let </span>reps_row = GtkBox::new(Orientation::Horizontal, <span class="number">6</span>);
+<a href=#152 id=152 data-nosnippet>152</a>    <span class="kw">let </span>reps_label = Label::new(<span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"spell-train-reps"</span>)));
+<a href=#153 id=153 data-nosnippet>153</a>    reps_label.set_halign(Align::Start);
+<a href=#154 id=154 data-nosnippet>154</a>    reps_label.add_css_class(<span class="string">"dim-label"</span>);
+<a href=#155 id=155 data-nosnippet>155</a>    <span class="kw">let </span>reps = gtk4::SpinButton::with_range(<span class="number">1.0</span>, <span class="number">10.0</span>, <span class="number">1.0</span>);
+<a href=#156 id=156 data-nosnippet>156</a>    reps.set_digits(<span class="number">0</span>);
+<a href=#157 id=157 data-nosnippet>157</a>    reps.set_value(SPELL_TRAINING_REPETITIONS <span class="kw">as </span>f64);
+<a href=#158 id=158 data-nosnippet>158</a>    reps.set_hexpand(<span class="bool-val">true</span>);
+<a href=#159 id=159 data-nosnippet>159</a>    reps_row.append(<span class="kw-2">&amp;</span>reps_label);
+<a href=#160 id=160 data-nosnippet>160</a>    reps_row.append(<span class="kw-2">&amp;</span>reps);
+<a href=#161 id=161 data-nosnippet>161</a>
+<a href=#162 id=162 data-nosnippet>162</a>    <span class="kw">let </span>start_btn = Button::with_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"spell-train-start"</span>));
+<a href=#163 id=163 data-nosnippet>163</a>    <span class="kw">let </span>status = Label::new(<span class="prelude-val">Some</span>(<span class="string">""</span>));
+<a href=#164 id=164 data-nosnippet>164</a>    status.set_halign(Align::Start);
+<a href=#165 id=165 data-nosnippet>165</a>
+<a href=#166 id=166 data-nosnippet>166</a>    <span class="kw">let </span>state_start = state.clone();
+<a href=#167 id=167 data-nosnippet>167</a>    <span class="kw">let </span>status_start = status.clone();
+<a href=#168 id=168 data-nosnippet>168</a>    <span class="kw">let </span>name_entry_start = name_entry.clone();
+<a href=#169 id=169 data-nosnippet>169</a>    <span class="kw">let </span>arming_start = arming.clone();
+<a href=#170 id=170 data-nosnippet>170</a>    <span class="kw">let </span>param_entry_start = param_entry.clone();
+<a href=#171 id=171 data-nosnippet>171</a>    <span class="kw">let </span>reps_start = reps.clone();
+<a href=#172 id=172 data-nosnippet>172</a>    start_btn.connect_clicked(<span class="kw">move </span>|<span class="kw">_</span>| {
+<a href=#173 id=173 data-nosnippet>173</a>        <span class="kw">let </span>name = name_entry_start.text().to_string();
+<a href=#174 id=174 data-nosnippet>174</a>        <span class="kw">if </span>name.trim().is_empty() {
+<a href=#175 id=175 data-nosnippet>175</a>            <span class="kw">return</span>;
+<a href=#176 id=176 data-nosnippet>176</a>        }
+<a href=#177 id=177 data-nosnippet>177</a>        <span class="kw">match </span>parse_arming(arming_start.selected(), <span class="kw-2">&amp;</span>param_entry_start.text()) {
+<a href=#178 id=178 data-nosnippet>178</a>            <span class="prelude-val">Ok</span>(arming) =&gt; send_command(
+<a href=#179 id=179 data-nosnippet>179</a>                <span class="kw-2">&amp;</span>state_start,
+<a href=#180 id=180 data-nosnippet>180</a>                ControlCommand::TrainSpell {
+<a href=#181 id=181 data-nosnippet>181</a>                    name: SpellName::new(<span class="kw-2">&amp;</span>name),
+<a href=#182 id=182 data-nosnippet>182</a>                    arming,
+<a href=#183 id=183 data-nosnippet>183</a>                    repetitions: <span class="prelude-val">Some</span>(reps_start.value() <span class="kw">as </span>usize),
+<a href=#184 id=184 data-nosnippet>184</a>                },
+<a href=#185 id=185 data-nosnippet>185</a>            ),
+<a href=#186 id=186 data-nosnippet>186</a>            <span class="prelude-val">Err</span>(error) =&gt; status_start.set_label(<span class="kw-2">&amp;</span>error),
+<a href=#187 id=187 data-nosnippet>187</a>        }
+<a href=#188 id=188 data-nosnippet>188</a>    });
+<a href=#189 id=189 data-nosnippet>189</a>
+<a href=#190 id=190 data-nosnippet>190</a>    <span class="kw">let </span>body = GtkBox::new(Orientation::Vertical, <span class="number">6</span>);
+<a href=#191 id=191 data-nosnippet>191</a>    body.append(<span class="kw-2">&amp;</span>name_entry);
+<a href=#192 id=192 data-nosnippet>192</a>    body.append(<span class="kw-2">&amp;</span>arming);
+<a href=#193 id=193 data-nosnippet>193</a>    body.append(<span class="kw-2">&amp;</span>param_entry);
+<a href=#194 id=194 data-nosnippet>194</a>    body.append(<span class="kw-2">&amp;</span>reps_row);
+<a href=#195 id=195 data-nosnippet>195</a>    body.append(<span class="kw-2">&amp;</span>start_btn);
+<a href=#196 id=196 data-nosnippet>196</a>    body.append(<span class="kw-2">&amp;</span>status);
+<a href=#197 id=197 data-nosnippet>197</a>
+<a href=#198 id=198 data-nosnippet>198</a>    <span class="comment">// Progress line: repetitions captured while a `TrainSpell`
+<a href=#199 id=199 data-nosnippet>199</a>    // session is armed; `Some -&gt; None` means the session finished
+<a href=#200 id=200 data-nosnippet>200</a>    // and the spell got registered persistently.
+<a href=#201 id=201 data-nosnippet>201</a>    </span><span class="kw">let </span>state_tick = state.clone();
+<a href=#202 id=202 data-nosnippet>202</a>    <span class="kw">let </span><span class="kw-2">mut </span>was_training = <span class="bool-val">false</span>;
+<a href=#203 id=203 data-nosnippet>203</a>    gtk4::glib::timeout_add_local(Duration::from_millis(<span class="number">100</span>), <span class="kw">move </span>|| {
+<a href=#204 id=204 data-nosnippet>204</a>        <span class="kw">let </span>s = <span class="kw">match </span>state_tick.lock() {
+<a href=#205 id=205 data-nosnippet>205</a>            <span class="prelude-val">Ok</span>(s) =&gt; s,
+<a href=#206 id=206 data-nosnippet>206</a>            <span class="prelude-val">Err</span>(<span class="kw">_</span>) =&gt; <span class="kw">return </span>ControlFlow::Continue,
+<a href=#207 id=207 data-nosnippet>207</a>        };
+<a href=#208 id=208 data-nosnippet>208</a>        <span class="kw">match </span>s.spell_training_progress {
+<a href=#209 id=209 data-nosnippet>209</a>            <span class="prelude-val">Some</span>((captured, target)) =&gt; {
+<a href=#210 id=210 data-nosnippet>210</a>                was_training = <span class="bool-val">true</span>;
+<a href=#211 id=211 data-nosnippet>211</a>                status.set_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(
+<a href=#212 id=212 data-nosnippet>212</a>                    language_loader(),
+<a href=#213 id=213 data-nosnippet>213</a>                    <span class="string">"spell-train-progress"</span>,
+<a href=#214 id=214 data-nosnippet>214</a>                    captured = (captured <span class="kw">as </span>i64),
+<a href=#215 id=215 data-nosnippet>215</a>                    total = (target <span class="kw">as </span>i64)
+<a href=#216 id=216 data-nosnippet>216</a>                ));
+<a href=#217 id=217 data-nosnippet>217</a>            }
+<a href=#218 id=218 data-nosnippet>218</a>            <span class="prelude-val">None </span><span class="kw">if </span>was_training =&gt; {
+<a href=#219 id=219 data-nosnippet>219</a>                was_training = <span class="bool-val">false</span>;
+<a href=#220 id=220 data-nosnippet>220</a>                status.set_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"spell-train-done"</span>));
+<a href=#221 id=221 data-nosnippet>221</a>            }
+<a href=#222 id=222 data-nosnippet>222</a>            <span class="prelude-val">None </span>=&gt; {
+<a href=#223 id=223 data-nosnippet>223</a>                status.set_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"spell-train-hint"</span>));
+<a href=#224 id=224 data-nosnippet>224</a>            }
+<a href=#225 id=225 data-nosnippet>225</a>        }
+<a href=#226 id=226 data-nosnippet>226</a>        ControlFlow::Continue
+<a href=#227 id=227 data-nosnippet>227</a>    });
+<a href=#228 id=228 data-nosnippet>228</a>
+<a href=#229 id=229 data-nosnippet>229</a>    body
+<a href=#230 id=230 data-nosnippet>230</a>}
 <a href=#231 id=231 data-nosnippet>231</a>
-<a href=#232 id=232 data-nosnippet>232</a><span class="doccomment">/// Wires the spell-training card's mode lifecycle: entering
-<a href=#233 id=233 data-nosnippet>233</a>/// spell-training mode adds the card to the board (restoring its
-<a href=#234 id=234 data-nosnippet>234</a>/// last geometry and fold state), leaving removes it again.
-<a href=#235 id=235 data-nosnippet>235</a></span><span class="kw">pub fn </span>wire_spell_training_card(
-<a href=#236 id=236 data-nosnippet>236</a>    board: <span class="kw-2">&amp;</span>FloatingBoard,
-<a href=#237 id=237 data-nosnippet>237</a>    state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;,
-<a href=#238 id=238 data-nosnippet>238</a>    initial: <span class="prelude-ty">Option</span>&lt;CardPlacement&gt;,
-<a href=#239 id=239 data-nosnippet>239</a>) {
-<a href=#240 id=240 data-nosnippet>240</a>    <span class="kw">let </span>last = Rc::new(RefCell::new(initial));
-<a href=#241 id=241 data-nosnippet>241</a>    <span class="kw">let </span>board_tick = board.clone();
-<a href=#242 id=242 data-nosnippet>242</a>    <span class="kw">let </span>state_tick = state.clone();
-<a href=#243 id=243 data-nosnippet>243</a>    <span class="kw">let </span>card_id = CardId::new(SPELL_TRAINING_CARD_ID);
-<a href=#244 id=244 data-nosnippet>244</a>    <span class="kw">let </span><span class="kw-2">mut </span>mode = state.lock().map(|s| s.mode).unwrap_or(GuiMode::Live);
-<a href=#245 id=245 data-nosnippet>245</a>    <span class="kw">if </span>mode == GuiMode::SpellTraining {
-<a href=#246 id=246 data-nosnippet>246</a>        add_spell_training_card(<span class="kw-2">&amp;</span>board_tick, <span class="kw-2">&amp;</span>state_tick, <span class="kw-2">&amp;</span>last);
-<a href=#247 id=247 data-nosnippet>247</a>    }
-<a href=#248 id=248 data-nosnippet>248</a>    gtk4::glib::timeout_add_local(MODE_POLL, <span class="kw">move </span>|| {
-<a href=#249 id=249 data-nosnippet>249</a>        <span class="kw">let </span><span class="prelude-val">Ok</span>(s) = state_tick.lock() <span class="kw">else </span>{
-<a href=#250 id=250 data-nosnippet>250</a>            <span class="kw">return </span>ControlFlow::Continue;
-<a href=#251 id=251 data-nosnippet>251</a>        };
-<a href=#252 id=252 data-nosnippet>252</a>        <span class="kw">let </span>current = s.mode;
-<a href=#253 id=253 data-nosnippet>253</a>        drop(s);
-<a href=#254 id=254 data-nosnippet>254</a>        <span class="kw">if </span>current == mode {
-<a href=#255 id=255 data-nosnippet>255</a>            <span class="kw">return </span>ControlFlow::Continue;
-<a href=#256 id=256 data-nosnippet>256</a>        }
-<a href=#257 id=257 data-nosnippet>257</a>        mode = current;
-<a href=#258 id=258 data-nosnippet>258</a>        <span class="kw">match </span>mode {
-<a href=#259 id=259 data-nosnippet>259</a>            GuiMode::SpellTraining =&gt; {
-<a href=#260 id=260 data-nosnippet>260</a>                add_spell_training_card(<span class="kw-2">&amp;</span>board_tick, <span class="kw-2">&amp;</span>state_tick, <span class="kw-2">&amp;</span>last);
-<a href=#261 id=261 data-nosnippet>261</a>            }
-<a href=#262 id=262 data-nosnippet>262</a>            GuiMode::Live | GuiMode::Training =&gt; {
-<a href=#263 id=263 data-nosnippet>263</a>                <span class="kw">if let </span><span class="prelude-val">Ok</span>(card) = board_tick.card(<span class="kw-2">&amp;</span>card_id) {
-<a href=#264 id=264 data-nosnippet>264</a>                    <span class="kw-2">*</span>last.borrow_mut() = <span class="prelude-val">Some</span>(CardPlacement::new(
-<a href=#265 id=265 data-nosnippet>265</a>                        card_id.clone(),
-<a href=#266 id=266 data-nosnippet>266</a>                        card.geometry(),
-<a href=#267 id=267 data-nosnippet>267</a>                        card.folded(),
-<a href=#268 id=268 data-nosnippet>268</a>                    ));
-<a href=#269 id=269 data-nosnippet>269</a>                    <span class="kw">let _ </span>= board_tick.remove_card(<span class="kw-2">&amp;</span>card_id);
-<a href=#270 id=270 data-nosnippet>270</a>                }
-<a href=#271 id=271 data-nosnippet>271</a>            }
+<a href=#232 id=232 data-nosnippet>232</a><span class="doccomment">/// Board id of the spell-training card - the mode watcher
+<a href=#233 id=233 data-nosnippet>233</a>/// adds/removes it like the profile training card.
+<a href=#234 id=234 data-nosnippet>234</a></span><span class="kw">const </span>SPELL_TRAINING_CARD_ID: <span class="kw-2">&amp;</span>str = <span class="string">"spell-training"</span>;
+<a href=#235 id=235 data-nosnippet>235</a>
+<a href=#236 id=236 data-nosnippet>236</a><span class="doccomment">/// The spell-training card's color scheme: a muted violet header
+<a href=#237 id=237 data-nosnippet>237</a>/// marks gesture capture - distinct from the profile card's green.
+<a href=#238 id=238 data-nosnippet>238</a></span><span class="kw">fn </span>spell_training_palette() -&gt; CardPalette {
+<a href=#239 id=239 data-nosnippet>239</a>    <span class="kw">let </span><span class="kw-2">mut </span>palette = CardPalette::new();
+<a href=#240 id=240 data-nosnippet>240</a>    palette.insert(CardColor::Header, Color::&lt;f64&gt;::new(<span class="number">0.25</span>, <span class="number">0.15</span>, <span class="number">0.35</span>));
+<a href=#241 id=241 data-nosnippet>241</a>    palette
+<a href=#242 id=242 data-nosnippet>242</a>}
+<a href=#243 id=243 data-nosnippet>243</a>
+<a href=#244 id=244 data-nosnippet>244</a><span class="doccomment">/// Poll cadence for mode changes (same 100 ms as the other card
+<a href=#245 id=245 data-nosnippet>245</a>/// syncs).
+<a href=#246 id=246 data-nosnippet>246</a></span><span class="kw">const </span>MODE_POLL: Duration = Duration::from_millis(<span class="number">100</span>);
+<a href=#247 id=247 data-nosnippet>247</a>
+<a href=#248 id=248 data-nosnippet>248</a><span class="doccomment">/// Wires the spell-training card's mode lifecycle: entering
+<a href=#249 id=249 data-nosnippet>249</a>/// spell-training mode adds the card to the board (restoring its
+<a href=#250 id=250 data-nosnippet>250</a>/// last geometry and fold state), leaving removes it again.
+<a href=#251 id=251 data-nosnippet>251</a></span><span class="kw">pub fn </span>wire_spell_training_card(
+<a href=#252 id=252 data-nosnippet>252</a>    board: <span class="kw-2">&amp;</span>FloatingBoard,
+<a href=#253 id=253 data-nosnippet>253</a>    state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;,
+<a href=#254 id=254 data-nosnippet>254</a>    initial: <span class="prelude-ty">Option</span>&lt;CardPlacement&gt;,
+<a href=#255 id=255 data-nosnippet>255</a>) {
+<a href=#256 id=256 data-nosnippet>256</a>    <span class="kw">let </span>last = Rc::new(RefCell::new(initial));
+<a href=#257 id=257 data-nosnippet>257</a>    <span class="kw">let </span>board_tick = board.clone();
+<a href=#258 id=258 data-nosnippet>258</a>    <span class="kw">let </span>state_tick = state.clone();
+<a href=#259 id=259 data-nosnippet>259</a>    <span class="kw">let </span>card_id = CardId::new(SPELL_TRAINING_CARD_ID);
+<a href=#260 id=260 data-nosnippet>260</a>    <span class="kw">let </span><span class="kw-2">mut </span>mode = state.lock().map(|s| s.mode).unwrap_or(GuiMode::Live);
+<a href=#261 id=261 data-nosnippet>261</a>    <span class="kw">if </span>mode == GuiMode::SpellTraining {
+<a href=#262 id=262 data-nosnippet>262</a>        add_spell_training_card(<span class="kw-2">&amp;</span>board_tick, <span class="kw-2">&amp;</span>state_tick, <span class="kw-2">&amp;</span>last);
+<a href=#263 id=263 data-nosnippet>263</a>    }
+<a href=#264 id=264 data-nosnippet>264</a>    gtk4::glib::timeout_add_local(MODE_POLL, <span class="kw">move </span>|| {
+<a href=#265 id=265 data-nosnippet>265</a>        <span class="kw">let </span><span class="prelude-val">Ok</span>(s) = state_tick.lock() <span class="kw">else </span>{
+<a href=#266 id=266 data-nosnippet>266</a>            <span class="kw">return </span>ControlFlow::Continue;
+<a href=#267 id=267 data-nosnippet>267</a>        };
+<a href=#268 id=268 data-nosnippet>268</a>        <span class="kw">let </span>current = s.mode;
+<a href=#269 id=269 data-nosnippet>269</a>        drop(s);
+<a href=#270 id=270 data-nosnippet>270</a>        <span class="kw">if </span>current == mode {
+<a href=#271 id=271 data-nosnippet>271</a>            <span class="kw">return </span>ControlFlow::Continue;
 <a href=#272 id=272 data-nosnippet>272</a>        }
-<a href=#273 id=273 data-nosnippet>273</a>        ControlFlow::Continue
-<a href=#274 id=274 data-nosnippet>274</a>    });
-<a href=#275 id=275 data-nosnippet>275</a>}
-<a href=#276 id=276 data-nosnippet>276</a>
-<a href=#277 id=277 data-nosnippet>277</a><span class="doccomment">/// Adds the spell-training card to `board` and applies the stashed
-<a href=#278 id=278 data-nosnippet>278</a>/// placement (geometry + fold) when one exists.
-<a href=#279 id=279 data-nosnippet>279</a></span><span class="kw">fn </span>add_spell_training_card(
-<a href=#280 id=280 data-nosnippet>280</a>    board: <span class="kw-2">&amp;</span>FloatingBoard,
-<a href=#281 id=281 data-nosnippet>281</a>    state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;,
-<a href=#282 id=282 data-nosnippet>282</a>    last: <span class="kw-2">&amp;</span>Rc&lt;RefCell&lt;<span class="prelude-ty">Option</span>&lt;CardPlacement&gt;&gt;&gt;,
-<a href=#283 id=283 data-nosnippet>283</a>) {
-<a href=#284 id=284 data-nosnippet>284</a>    <span class="kw">let </span>card_id = CardId::new(SPELL_TRAINING_CARD_ID);
-<a href=#285 id=285 data-nosnippet>285</a>    <span class="kw">if </span>board.card(<span class="kw-2">&amp;</span>card_id).is_ok() {
-<a href=#286 id=286 data-nosnippet>286</a>        <span class="kw">return</span>;
-<a href=#287 id=287 data-nosnippet>287</a>    }
-<a href=#288 id=288 data-nosnippet>288</a>    <span class="kw">let </span>body = create_spell_training_card(state);
-<a href=#289 id=289 data-nosnippet>289</a>    <span class="kw">let _ </span>= board.add_card_with_id(
-<a href=#290 id=290 data-nosnippet>290</a>        card_id.clone(),
-<a href=#291 id=291 data-nosnippet>291</a>        <span class="kw-2">&amp;</span>body,
-<a href=#292 id=292 data-nosnippet>292</a>        CardConfig {
-<a href=#293 id=293 data-nosnippet>293</a>            title: <span class="prelude-val">Some</span>(<span class="macro">fl!</span>(language_loader(), <span class="string">"card-spell-training-title"</span>)),
-<a href=#294 id=294 data-nosnippet>294</a>            position: CardAnchor::BottomLeft,
-<a href=#295 id=295 data-nosnippet>295</a>            anchor_margin: Pixels::new(<span class="number">100.0</span>),
-<a href=#296 id=296 data-nosnippet>296</a>            bounds_mode: BoundsMode::Contained,
-<a href=#297 id=297 data-nosnippet>297</a>            content_padding: <span class="kw">crate</span>::CARD_CONTENT_PADDING,
-<a href=#298 id=298 data-nosnippet>298</a>            foldable: <span class="bool-val">true</span>,
-<a href=#299 id=299 data-nosnippet>299</a>            unfold_on_click: <span class="bool-val">true</span>,
-<a href=#300 id=300 data-nosnippet>300</a>            resizable: <span class="bool-val">true</span>,
-<a href=#301 id=301 data-nosnippet>301</a>            rotate_grip: <span class="bool-val">true</span>,
-<a href=#302 id=302 data-nosnippet>302</a>            palette: <span class="prelude-val">Some</span>(spell_training_palette()),
-<a href=#303 id=303 data-nosnippet>303</a>            chrome_style: ChromeStyle::Adwaita,
-<a href=#304 id=304 data-nosnippet>304</a>            chrome: <span class="prelude-val">Some</span>(<span class="kw">crate</span>::card_chrome(<span class="bool-val">false</span>)),
-<a href=#305 id=305 data-nosnippet>305</a>            ..Default::default()
-<a href=#306 id=306 data-nosnippet>306</a>        },
-<a href=#307 id=307 data-nosnippet>307</a>    );
-<a href=#308 id=308 data-nosnippet>308</a>    <span class="kw">let </span><span class="prelude-val">Ok</span>(card) = board.card(<span class="kw-2">&amp;</span>card_id) <span class="kw">else </span>{
-<a href=#309 id=309 data-nosnippet>309</a>        <span class="kw">return</span>;
-<a href=#310 id=310 data-nosnippet>310</a>    };
-<a href=#311 id=311 data-nosnippet>311</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(placement) = <span class="kw-2">&amp;*</span>last.borrow() {
-<a href=#312 id=312 data-nosnippet>312</a>        card.set_geometry(<span class="kw-2">&amp;</span>placement.geometry);
-<a href=#313 id=313 data-nosnippet>313</a>        card.set_folded(placement.folded);
-<a href=#314 id=314 data-nosnippet>314</a>    }
-<a href=#315 id=315 data-nosnippet>315</a>}
+<a href=#273 id=273 data-nosnippet>273</a>        mode = current;
+<a href=#274 id=274 data-nosnippet>274</a>        <span class="kw">match </span>mode {
+<a href=#275 id=275 data-nosnippet>275</a>            GuiMode::SpellTraining =&gt; {
+<a href=#276 id=276 data-nosnippet>276</a>                add_spell_training_card(<span class="kw-2">&amp;</span>board_tick, <span class="kw-2">&amp;</span>state_tick, <span class="kw-2">&amp;</span>last);
+<a href=#277 id=277 data-nosnippet>277</a>            }
+<a href=#278 id=278 data-nosnippet>278</a>            GuiMode::Live | GuiMode::Training =&gt; {
+<a href=#279 id=279 data-nosnippet>279</a>                <span class="kw">if let </span><span class="prelude-val">Ok</span>(card) = board_tick.card(<span class="kw-2">&amp;</span>card_id) {
+<a href=#280 id=280 data-nosnippet>280</a>                    <span class="kw-2">*</span>last.borrow_mut() = <span class="prelude-val">Some</span>(CardPlacement::new(
+<a href=#281 id=281 data-nosnippet>281</a>                        card_id.clone(),
+<a href=#282 id=282 data-nosnippet>282</a>                        card.geometry(),
+<a href=#283 id=283 data-nosnippet>283</a>                        card.folded(),
+<a href=#284 id=284 data-nosnippet>284</a>                    ));
+<a href=#285 id=285 data-nosnippet>285</a>                    <span class="kw">let _ </span>= board_tick.remove_card(<span class="kw-2">&amp;</span>card_id);
+<a href=#286 id=286 data-nosnippet>286</a>                }
+<a href=#287 id=287 data-nosnippet>287</a>            }
+<a href=#288 id=288 data-nosnippet>288</a>        }
+<a href=#289 id=289 data-nosnippet>289</a>        ControlFlow::Continue
+<a href=#290 id=290 data-nosnippet>290</a>    });
+<a href=#291 id=291 data-nosnippet>291</a>}
+<a href=#292 id=292 data-nosnippet>292</a>
+<a href=#293 id=293 data-nosnippet>293</a><span class="doccomment">/// Adds the spell-training card to `board` and applies the stashed
+<a href=#294 id=294 data-nosnippet>294</a>/// placement (geometry + fold) when one exists.
+<a href=#295 id=295 data-nosnippet>295</a></span><span class="kw">fn </span>add_spell_training_card(
+<a href=#296 id=296 data-nosnippet>296</a>    board: <span class="kw-2">&amp;</span>FloatingBoard,
+<a href=#297 id=297 data-nosnippet>297</a>    state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;,
+<a href=#298 id=298 data-nosnippet>298</a>    last: <span class="kw-2">&amp;</span>Rc&lt;RefCell&lt;<span class="prelude-ty">Option</span>&lt;CardPlacement&gt;&gt;&gt;,
+<a href=#299 id=299 data-nosnippet>299</a>) {
+<a href=#300 id=300 data-nosnippet>300</a>    <span class="kw">let </span>card_id = CardId::new(SPELL_TRAINING_CARD_ID);
+<a href=#301 id=301 data-nosnippet>301</a>    <span class="kw">if </span>board.card(<span class="kw-2">&amp;</span>card_id).is_ok() {
+<a href=#302 id=302 data-nosnippet>302</a>        <span class="kw">return</span>;
+<a href=#303 id=303 data-nosnippet>303</a>    }
+<a href=#304 id=304 data-nosnippet>304</a>    <span class="kw">let </span>body = create_spell_training_card(state);
+<a href=#305 id=305 data-nosnippet>305</a>    <span class="kw">let _ </span>= board.add_card_with_id(
+<a href=#306 id=306 data-nosnippet>306</a>        card_id.clone(),
+<a href=#307 id=307 data-nosnippet>307</a>        <span class="kw-2">&amp;</span>body,
+<a href=#308 id=308 data-nosnippet>308</a>        CardConfig {
+<a href=#309 id=309 data-nosnippet>309</a>            title: <span class="prelude-val">Some</span>(<span class="macro">fl!</span>(language_loader(), <span class="string">"card-spell-training-title"</span>)),
+<a href=#310 id=310 data-nosnippet>310</a>            position: CardAnchor::BottomLeft,
+<a href=#311 id=311 data-nosnippet>311</a>            anchor_margin: Pixels::new(<span class="number">100.0</span>),
+<a href=#312 id=312 data-nosnippet>312</a>            bounds_mode: BoundsMode::Contained,
+<a href=#313 id=313 data-nosnippet>313</a>            content_padding: <span class="kw">crate</span>::CARD_CONTENT_PADDING,
+<a href=#314 id=314 data-nosnippet>314</a>            foldable: <span class="bool-val">true</span>,
+<a href=#315 id=315 data-nosnippet>315</a>            unfold_on_click: <span class="bool-val">true</span>,
+<a href=#316 id=316 data-nosnippet>316</a>            resizable: <span class="bool-val">true</span>,
+<a href=#317 id=317 data-nosnippet>317</a>            rotate_grip: <span class="bool-val">true</span>,
+<a href=#318 id=318 data-nosnippet>318</a>            palette: <span class="prelude-val">Some</span>(spell_training_palette()),
+<a href=#319 id=319 data-nosnippet>319</a>            chrome_style: ChromeStyle::Adwaita,
+<a href=#320 id=320 data-nosnippet>320</a>            chrome: <span class="prelude-val">Some</span>(<span class="kw">crate</span>::card_chrome(<span class="bool-val">false</span>)),
+<a href=#321 id=321 data-nosnippet>321</a>            ..Default::default()
+<a href=#322 id=322 data-nosnippet>322</a>        },
+<a href=#323 id=323 data-nosnippet>323</a>    );
+<a href=#324 id=324 data-nosnippet>324</a>    <span class="kw">let </span><span class="prelude-val">Ok</span>(card) = board.card(<span class="kw-2">&amp;</span>card_id) <span class="kw">else </span>{
+<a href=#325 id=325 data-nosnippet>325</a>        <span class="kw">return</span>;
+<a href=#326 id=326 data-nosnippet>326</a>    };
+<a href=#327 id=327 data-nosnippet>327</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(placement) = <span class="kw-2">&amp;*</span>last.borrow() {
+<a href=#328 id=328 data-nosnippet>328</a>        card.set_geometry(<span class="kw-2">&amp;</span>placement.geometry);
+<a href=#329 id=329 data-nosnippet>329</a>        card.set_folded(placement.folded);
+<a href=#330 id=330 data-nosnippet>330</a>    }
+<a href=#331 id=331 data-nosnippet>331</a>}
 </code></pre></div></section></main></body></html>

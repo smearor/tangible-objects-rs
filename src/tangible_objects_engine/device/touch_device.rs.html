@@ -57,7 +57,7 @@
 <a href=#57 id=57 data-nosnippet>57</a>                <span class="kw">let </span>name = device.name().unwrap_or(<span class="string">"(unknown)"</span>).to_string();
 <a href=#58 id=58 data-nosnippet>58</a>                <span class="kw">let </span>is_multitouch = device
 <a href=#59 id=59 data-nosnippet>59</a>                    .supported_absolute_axes()
-<a href=#60 id=60 data-nosnippet>60</a>                    .map(|axes| axes.contains(evdev::AbsoluteAxisType::ABS_MT_SLOT))
+<a href=#60 id=60 data-nosnippet>60</a>                    .map(|axes| axes.contains(evdev::AbsoluteAxisCode::ABS_MT_SLOT))
 <a href=#61 id=61 data-nosnippet>61</a>                    .unwrap_or(<span class="bool-val">false</span>);
 <a href=#62 id=62 data-nosnippet>62</a>                entries.push(DeviceEntry {
 <a href=#63 id=63 data-nosnippet>63</a>                    path,

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["main","parse_legacy","run_gui_mode"],"mod":["modes"],"struct":["Cli"]};
+window.SIDEBAR_ITEMS = {"fn":["main","parse_legacy","run_gui_mode","run_service_action"],"mod":["cli","modes"],"struct":["Cli"]};
