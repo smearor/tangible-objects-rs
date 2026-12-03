@@ -30,4 +30,4 @@ smearor-commons-xdg.workspace = true
 tracing.workspace = true
 tangible-objects-runtime = { workspace = true, features = ["gui"] }
 tokio.workspace = true
-gtk4-layer-shell = "0.8"
+gtk4-layer-shell = "0.9"
