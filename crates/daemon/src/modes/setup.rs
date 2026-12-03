@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use miette::IntoDiagnostic;
 use miette::Result;
+use smearor_commons_xdg::AppDirs;
 use tangible_objects_engine::TouchDevice;
 use tangible_objects_model::Calibration;
 use tangible_objects_model::CompletionConfig;
@@ -110,10 +111,7 @@ pub fn load_patterns(profiles_dir: Option<&str>) -> PatternBuf {
 /// `$XDG_CONFIG_HOME/tangible-objects/completion.toml`, falling back to
 /// `~/.config/tangible-objects/completion.toml`.
 pub fn completion_config_path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(base.join("tangible-objects").join("completion.toml"))
+    AppDirs::new("tangible-objects").config_file("completion.toml")
 }
 
 /// Loads the completion config from [`completion_config_path`]; falls

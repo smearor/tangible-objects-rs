@@ -1,0 +1,37 @@
+# systemd user unit - packaging reference. For interactive installs
+# prefer the subcommand, which renders the same unit from the running
+# binary (ExecStart resolves `current_exe`, auto-detected device):
+#   tangible-objects service install [--now]
+#   tangible-objects service uninstall
+#
+# Manual install: copy to ~/.config/systemd/user/, adjust ExecStart to
+# the installation path of the binary (%h/.cargo/bin for `cargo
+# install`, /usr/bin for a packaged install) and --device to the
+# touchscreen's event node (see `tangible-objects --list`;
+# docs/proxy/SETUP.md covers the input/uinput permissions), then
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now tangible-objectsd
+
+[Unit]
+Description=tangible objects detection daemon
+Documentation=https://github.com/smearor/tangible-objects-rs
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+# The daemon sends READY=1 (sd_notify) once the interfaces are up.
+Type=notify
+NotifyAccess=main
+# Restart the daemon if its device loop stalls - the loop feeds the
+# watchdog per iteration at half the WATCHDOG_USEC interval.
+WatchdogSec=30s
+# Budget for the graceful SIGTERM path (shutdown flag -> loop exit).
+TimeoutStopSec=15s
+# Filter proxy needs the physical device (input) and the uinput clone.
+SupplementaryGroups=input uinput
+ExecStart=%h/.cargo/bin/tangible-objects --filter --device /dev/input/eventN
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=graphical-session.target

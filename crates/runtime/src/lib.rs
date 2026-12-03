@@ -15,6 +15,8 @@ mod training_state;
 
 pub use command::AddSeatRequest;
 pub use command::ControlCommand;
+pub use command::Reply;
+pub use command::ReplyReceiver;
 pub use command::UpdateSeatRequest;
 pub use engine_handle::EngineHandle;
 pub use engine_runtime::COMMAND_CHANNEL_CAPACITY;

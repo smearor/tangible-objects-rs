@@ -18,6 +18,7 @@ use gtk4::prelude::*;
 use smearor_commons_geometry::Distance;
 use smearor_commons_geometry::Pixels;
 use smearor_commons_layout::FlowLayout;
+use smearor_commons_xdg::AppDirs;
 use tracing::warn;
 
 use crate::margin_layout::MarginLayout;
@@ -49,10 +50,7 @@ const SAVE_DEBOUNCE: Duration = Duration::from_millis(500);
 /// falling back to `~/.config/tangible-objects/gui-cards.toml` (same
 /// resolution the daemon's runtime store uses).
 fn layout_path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(base.join("tangible-objects").join(LAYOUT_FILE))
+    AppDirs::new("tangible-objects").config_file(LAYOUT_FILE)
 }
 
 /// Loads the persisted layout; `None` when the file is missing,

@@ -2,13 +2,11 @@ use std::sync::Arc;
 use std::sync::RwLock;
 use std::sync::RwLockReadGuard;
 use std::sync::RwLockWriteGuard;
-use tokio::sync::broadcast;
-use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TryRecvError;
-use tokio::sync::watch;
 
 #[cfg(feature = "gui")]
 use smearor_commons_color::AlphaPercent;
+use smearor_commons_daemon::RuntimeHub;
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_layout::SeatPose;
 use smearor_commons_timing::FrameMeter;
@@ -84,15 +82,10 @@ pub struct EngineRuntime {
     /// claims and roster changes must be visible to interface readers
     /// between frames (TANGIBLE_OBJECTS_TABLE_TOP_SEAT.md).
     seat_tracker: Arc<RwLock<SeatTracker>>,
-    /// Broadcast channel for `DomainEvent`s (engine + set events);
-    /// lagging receivers lose the oldest events.
-    events: broadcast::Sender<DomainEvent>,
-    /// Watch channel carrying the latest snapshot for query-style
-    /// interface requests.
-    snapshot: watch::Sender<EngineSnapshot>,
-    /// Receiving half of the control channel - drained by the device
-    /// loop once per frame/timeout.
-    commands: mpsc::Receiver<ControlCommand>,
+    /// Channel trio shared with interface handles - broadcast domain
+    /// events, latest-snapshot watch and the control command queue
+    /// drained once per frame/timeout by the device loop.
+    hub: RuntimeHub<DomainEvent, EngineSnapshot, ControlCommand>,
     /// Device info embedded in every snapshot; set once at session
     /// start.
     device: Option<DeviceInfo>,
@@ -229,17 +222,17 @@ impl EngineRuntime {
         event_capacity: usize,
         command_capacity: usize,
     ) -> (Self, EngineHandle) {
-        let (events, _) = broadcast::channel(event_capacity);
-        let (snapshot_tx, snapshot_rx) = watch::channel(EngineSnapshot::default());
-        let (command_tx, commands) = mpsc::channel(command_capacity);
+        let (hub, runtime_handle) = RuntimeHub::with_capacities(
+            event_capacity,
+            command_capacity,
+            EngineSnapshot::default(),
+        );
         let profiles = Arc::new(RwLock::new(profiles));
         let seat_tracker = Arc::new(RwLock::new(SeatTracker::new()));
         let runtime = Self {
             set_tracker: SetTracker::new(sets.clone()),
             seat_tracker: seat_tracker.clone(),
-            events: events.clone(),
-            snapshot: snapshot_tx,
-            commands,
+            hub,
             device: None,
             recording: None,
             completion: None,
@@ -287,14 +280,7 @@ impl EngineRuntime {
             input_region_diagnostics: InputRegionDiagnostics::default(),
             training: None,
         };
-        let handle = EngineHandle::new(
-            events,
-            snapshot_rx,
-            command_tx,
-            Arc::new(sets),
-            profiles,
-            seat_tracker,
-        );
+        let handle = EngineHandle::new(runtime_handle, Arc::new(sets), profiles, seat_tracker);
         (runtime, handle)
     }
 
@@ -547,7 +533,7 @@ impl EngineRuntime {
         }
         self.metrics.fps = self.frame_meter.last_rate();
         self.metrics.avg_fps = self.frame_meter.average();
-        self.snapshot.send_replace(EngineSnapshot {
+        self.hub.publish_snapshot(EngineSnapshot {
             tracked: tracked.to_vec(),
             touches: frame.touches.clone(),
             active_sets: self.set_tracker.active_set_ids(),
@@ -618,7 +604,7 @@ impl EngineRuntime {
     pub fn publish_snapshot(&mut self, touches: Vec<TouchPoint>, tracked: TrackedSet<'_>) {
         let actions = self.set_tracker.update(tracked);
         let seat_events = self.seats_mut().update(tracked);
-        self.snapshot.send_replace(EngineSnapshot {
+        self.hub.publish_snapshot(EngineSnapshot {
             tracked: tracked.to_vec(),
             touches,
             active_sets: self.set_tracker.active_set_ids(),
@@ -936,7 +922,7 @@ impl EngineRuntime {
     /// Non-blocking; intended to be drained once per frame in the
     /// synchronous device loop.
     pub fn try_recv_command(&mut self) -> Result<ControlCommand, TryRecvError> {
-        self.commands.try_recv()
+        self.hub.try_recv_command()
     }
 
     /// Emits a [`LifecycleEvent`] to all domain-event subscribers.
@@ -954,12 +940,13 @@ impl EngineRuntime {
     /// attached; a full channel drops the oldest event for lagging
     /// receivers but never blocks the device loop.
     fn broadcast(&self, event: DomainEvent) {
-        let _ = self.events.send(event);
+        self.hub.publish_event(event);
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::EngineHandle;
     use super::EngineRuntime;
     use crate::ControlCommand;
     use crate::DomainEvent;
@@ -987,6 +974,15 @@ mod tests {
     use tangible_objects_model::TangibleSet;
     use tangible_objects_model::TangibleSetId;
     use tangible_objects_model::TrackedTangible;
+
+    /// Compile-time guard: `ControlCommand` carries `oneshot` replies
+    /// and cannot be `Clone`, yet interface servers each need their
+    /// own handle clone - the hub's manual `Clone` impl must not
+    /// regress to a `C: Clone` bound.
+    #[allow(dead_code)]
+    fn engine_handle_is_clone(handle: &EngineHandle) -> EngineHandle {
+        handle.clone()
+    }
 
     fn tangible(id: u32, pattern: u32) -> TrackedTangible {
         tangible_at(id, pattern, Vec2::ZERO, 0.0)

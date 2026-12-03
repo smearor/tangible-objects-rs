@@ -22,6 +22,7 @@ tangible-objects-analysis.workspace = true
 tangible-objects-model = { workspace = true, features = ["cynic"] }
 smearor-commons-geometry.workspace = true
 smearor-commons-layout.workspace = true
+smearor-commons-xdg.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true

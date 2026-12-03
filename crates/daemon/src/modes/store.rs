@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::path::PathBuf;
 
+use smearor_commons_xdg::AppDirs;
 use tangible_objects_engine::Engine;
 use tangible_objects_model::PatternName;
 use tangible_objects_model::ProfileFile;
@@ -11,13 +12,11 @@ use tangible_objects_model::Registration;
 use tracing::info;
 use tracing::warn;
 
-use super::setup::completion_config_path;
-
 /// Runtime store for `Lifetime::Persistent` registrations:
 /// `~/.config/tangible-objects/profiles.d/` resp. `fields.d/`.
 pub(crate) fn runtime_store_dir(kind: &str) -> Option<PathBuf> {
-    completion_config_path()
-        .and_then(|path| path.parent().map(Path::to_path_buf))
+    AppDirs::new("tangible-objects")
+        .config_dir()
         .map(|base| base.join(kind))
 }
 

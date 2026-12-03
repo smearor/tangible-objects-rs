@@ -24,10 +24,12 @@ tangible-objects-client = { path = "crates/client" }
 tangible-objects-cli = { path = "crates/cli" }
 # smearor-commons (shared primitives)
 smearor-commons-color = { git = "https://github.com/smearor/smearor-commons.git" }
+smearor-commons-daemon = { path = "/home/aschaeffer/git/smearor-commons/crates/daemon" }
 smearor-commons-drawing = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-geometry = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-layout = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-timing = { git = "https://github.com/smearor/smearor-commons.git" }
+smearor-commons-xdg = { path = "/home/aschaeffer/git/smearor-commons/crates/xdg" }
 floating-board = { git = "https://github.com/smearor/floating-board-rs.git", features = ["adwaita"] }
 # core
 serde = { version = "1.0", features = ["derive"] }

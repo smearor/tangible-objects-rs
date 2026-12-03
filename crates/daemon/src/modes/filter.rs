@@ -32,6 +32,8 @@ use super::control::tick_training;
 use super::interfaces::Interfaces;
 use super::proxy_recording::ProxyRecording;
 use super::setup::effective_calibration;
+use smearor_commons_daemon::ShutdownFlag;
+use smearor_commons_daemon::sd_notify::PollWatchdog;
 use tangible_objects_model::DetectionConfig;
 use tracing::error;
 use tracing::info;
@@ -142,7 +144,14 @@ pub fn run_filter(
     }
     let mut frame: u64 = 0;
     let device_fd = device.as_raw_fd();
+    let shutdown = ShutdownFlag::spawn();
+    let mut watchdog = PollWatchdog::new();
     loop {
+        if shutdown.is_set() {
+            info!("shutdown signal received - filter loop exits");
+            break;
+        }
+        watchdog.feed();
         // Commands run on every loop turn - including poll timeouts - so a
         // queued SetFilterMode applies while the device is idle.
         while let Ok(command) = runtime.try_recv_command() {

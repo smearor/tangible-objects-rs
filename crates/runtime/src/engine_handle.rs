@@ -1,7 +1,8 @@
 use std::sync::Arc;
 use std::sync::RwLock;
+
+use smearor_commons_daemon::RuntimeHandle;
 use tokio::sync::broadcast;
-use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::SendError;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::watch;
@@ -21,14 +22,10 @@ use super::ProfileInfo;
 /// everything an interface needs without engine access.
 #[derive(Clone)]
 pub struct EngineHandle {
-    /// Broadcast sender for subscribing to the domain event stream.
-    events: broadcast::Sender<DomainEvent>,
-    /// Watch receiver for the latest snapshot (`snapshot()`,
-    /// `watch_snapshot()`).
-    snapshot: watch::Receiver<EngineSnapshot>,
-    /// Sending half of the control channel - interface commands reach
-    /// the device loop through it.
-    commands: mpsc::Sender<ControlCommand>,
+    /// Channel ends shared with the runtime - cloneable without a
+    /// `Clone` bound on `ControlCommand` (its oneshot replies cannot
+    /// be `Clone`) thanks to the handle's manual `Clone` impl.
+    inner: RuntimeHandle<DomainEvent, EngineSnapshot, ControlCommand>,
     /// Static Tangible Object Set definitions loaded at session start.
     sets: Arc<Vec<TangibleSet>>,
     /// Profile list shared with the runtime - dynamic registrations are
@@ -41,20 +38,16 @@ pub struct EngineHandle {
 }
 
 impl EngineHandle {
-    /// Creates the consumer-side channel ends - called by
-    /// `EngineRuntime::with_capacity`, which pairs the halves.
+    /// Wraps the consumer-side handle paired by
+    /// `EngineRuntime::with_capacity` with the session's shared state.
     pub(super) fn new(
-        events: broadcast::Sender<DomainEvent>,
-        snapshot: watch::Receiver<EngineSnapshot>,
-        commands: mpsc::Sender<ControlCommand>,
+        inner: RuntimeHandle<DomainEvent, EngineSnapshot, ControlCommand>,
         sets: Arc<Vec<TangibleSet>>,
         profiles: Arc<RwLock<Vec<ProfileInfo>>>,
         seat_tracker: Arc<RwLock<SeatTracker>>,
     ) -> Self {
         Self {
-            events,
-            snapshot,
-            commands,
+            inner,
             sets,
             profiles,
             seat_tracker,
@@ -66,17 +59,17 @@ impl EngineHandle {
     /// Each call returns an independent receiver; lagging receivers drop
     /// the oldest events.
     pub fn subscribe(&self) -> broadcast::Receiver<DomainEvent> {
-        self.events.subscribe()
+        self.inner.subscribe()
     }
 
     /// The latest published snapshot.
     pub fn snapshot(&self) -> EngineSnapshot {
-        self.snapshot.borrow().clone()
+        self.inner.snapshot()
     }
 
     /// Watches the snapshot for change notifications.
     pub fn watch_snapshot(&self) -> watch::Receiver<EngineSnapshot> {
-        self.snapshot.clone()
+        self.inner.watch_snapshot()
     }
 
     /// The configured Tangible Object Set definitions.
@@ -106,15 +99,15 @@ impl EngineHandle {
     pub async fn send_command(
         &self,
         command: ControlCommand,
-    ) -> Result<(), SendError<ControlCommand>> {
-        self.commands.send(command).await
+    ) -> Result<(), Box<SendError<ControlCommand>>> {
+        self.inner.send_command(command).await
     }
 
     /// Non-blocking variant of [`Self::send_command`].
     pub fn try_send_command(
         &self,
         command: ControlCommand,
-    ) -> Result<(), TrySendError<ControlCommand>> {
-        self.commands.try_send(command)
+    ) -> Result<(), Box<TrySendError<ControlCommand>>> {
+        self.inner.try_send_command(command)
     }
 }

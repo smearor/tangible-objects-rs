@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use serde::Deserialize;
+use smearor_commons_xdg::AppDirs;
 
 /// Contents of the client config file - one shared file for `cli` and
 /// `tui` (the daemon's own config lives separately).
@@ -17,10 +18,7 @@ impl ClientConfig {
     /// `~/.config/tangible-objects/client.toml` - `XDG_CONFIG_HOME`
     /// aware; `None` when no config base resolves.
     pub fn config_path() -> Option<PathBuf> {
-        let base = std::env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-        Some(base.join("tangible-objects").join("client.toml"))
+        AppDirs::new("tangible-objects").config_file("client.toml")
     }
 
     /// Loads the config from [`ClientConfig::config_path`]; `None` when

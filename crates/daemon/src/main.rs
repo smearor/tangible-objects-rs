@@ -5,16 +5,20 @@
 //! `--train` (record a figure profile), `--gui` (GTK visualization,
 //! feature-gated).
 
+mod cli;
 mod modes;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use crate::cli::Commands;
+use crate::cli::ServiceAction;
 use crate::modes::Interfaces;
 use clap::CommandFactory;
 use clap::Parser;
 use miette::IntoDiagnostic;
 use miette::Result;
+use smearor_commons_daemon::ServiceUnit;
 use smearor_commons_geometry::Millimeters;
 use tangible_objects_engine::LegacyMode;
 use tangible_objects_gtk::BackgroundAlpha;
@@ -28,6 +32,7 @@ use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FilterMode;
 use tangible_objects_model::RecordLabel;
 use tangible_objects_model::Region;
+use tracing::info;
 
 /// Parses a `--legacy` value - `LegacyMode`'s `Err` is `()`, which clap
 /// cannot render, so the message is supplied here.
@@ -210,17 +215,27 @@ struct Cli {
     /// (honored in --filter mode)
     #[arg(long, value_name = "off|immediate|gated|guarded|tangibles-only")]
     filter_mode: Option<FilterMode>,
+
+    /// Service management commands - run instead of a detection mode,
+    /// never alongside one (the daemon does not start).
+    #[command(subcommand)]
+    command: Option<Commands>,
 }
 
 fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
-        )
-        .init();
+    // `Err` only means a subscriber is already installed (embedded
+    // contexts) - non-fatal, keep the existing one.
+    if let Err(error) = smearor_commons_daemon::init_tracing(None) {
+        eprintln!("tracing init failed: {error}");
+    }
 
     let cli = Cli::parse();
+
+    // Service lifecycle actions never start the daemon - no device,
+    // no config, no interfaces.
+    if let Some(Commands::Service { action }) = cli.command {
+        return run_service_action(action);
+    }
 
     let device_profiles = cli.device_profiles.as_deref();
     let completion = || -> Result<CompletionConfig> {
@@ -393,6 +408,33 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// Installs or removes the `tangible-objectsd` systemd user service -
+/// the daemon does not start on this path.
+///
+/// The unit runs `--filter` with the auto-detected touchscreen.
+/// `Type=notify` and `WatchdogSec=30s` stay enabled: the filter loop
+/// feeds `sd_notify::PollWatchdog` per iteration and
+/// `spawn_interfaces` reports `READY=1` once the interfaces are up.
+fn run_service_action(action: ServiceAction) -> Result<()> {
+    let mut unit = ServiceUnit::new("tangible-objectsd", "tangible objects detection daemon");
+    unit.exec_args = vec!["--filter".to_string()];
+    // The filter proxy needs the physical device (input) and the
+    // uinput clone - the groups the desktop user already holds
+    // (docs/proxy/SETUP.md).
+    unit.supplementary_groups = vec!["input".to_string(), "uinput".to_string()];
+    match action {
+        ServiceAction::Install { now } => {
+            let path = unit.install(now).into_diagnostic()?;
+            info!("installed {}", path.display());
+        }
+        ServiceAction::Uninstall => {
+            unit.uninstall().into_diagnostic()?;
+            info!("uninstalled {}", unit.service_name());
+        }
+    }
+    Ok(())
+}
+
 /// Runs the GTK visualization (feature `gui`).
 #[cfg(feature = "gui")]
 fn run_gui_mode(
@@ -403,6 +445,9 @@ fn run_gui_mode(
     options: GuiOptions,
     interfaces: Interfaces,
 ) -> Result<()> {
+    // The GTK main loop cannot poll a shutdown flag - the waiter thread
+    // exits the process on SIGTERM/SIGINT after sending STOPPING=1.
+    smearor_commons_daemon::spawn_shutdown_exit();
     // Daemon plumbing flows into the embedded GUI as injected hooks -
     // the gtk crate links engine/model/runtime, never the daemon.
     let hooks = GuiHooks {

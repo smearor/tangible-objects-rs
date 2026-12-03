@@ -741,4 +741,10 @@ pub(crate) fn spawn_interfaces(handle: &EngineHandle, interfaces: &Interfaces) {
         tangible_objects_mcp::spawn_http(handle.clone(), addr);
         info!(%addr, "MCP endpoint listening (http://{addr}/mcp)");
     }
+    // The daemon is up once its interfaces are spawned - under
+    // `Type=notify` units READY=1 releases `systemctl start`; the
+    // datagram is a no-op everywhere else.
+    if let Err(error) = smearor_commons_daemon::sd_notify::ready() {
+        warn!(%error, "sd_notify READY=1 failed");
+    }
 }

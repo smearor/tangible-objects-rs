@@ -28,6 +28,8 @@ use super::control::spawn_interfaces;
 use super::control::status_of_session;
 use super::interfaces::Interfaces;
 use super::setup::effective_calibration;
+use smearor_commons_daemon::ShutdownFlag;
+use smearor_commons_daemon::sd_notify::PollWatchdog;
 use tangible_objects_model::DetectionConfig;
 
 /// Number of frames a keypress label applies to (~1 s at 120 Hz report rate).
@@ -114,8 +116,15 @@ pub fn run_record(
     let stdin_fd = std::io::stdin().as_raw_fd();
     let mut stdin_buf = [0u8; 64];
     let mut stdin_line = String::new();
+    let shutdown = ShutdownFlag::spawn();
+    let mut watchdog = PollWatchdog::new();
 
     'recording: loop {
+        if shutdown.is_set() {
+            info!("shutdown signal received - recording loop exits");
+            break;
+        }
+        watchdog.feed();
         let mut fds = [
             libc::pollfd {
                 fd: device_fd,

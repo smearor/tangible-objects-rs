@@ -23,6 +23,8 @@ use super::control::tick_spell_training;
 use super::control::tick_training;
 use super::interfaces::Interfaces;
 use super::setup::effective_calibration;
+use smearor_commons_daemon::ShutdownFlag;
+use smearor_commons_daemon::sd_notify::PollWatchdog;
 use tangible_objects_model::DetectionConfig;
 use tracing::error;
 use tracing::info;
@@ -88,8 +90,15 @@ pub fn run_live(
     let session_start = Instant::now();
     let mut recording: Option<RecordingSession> = None;
     let device_fd = device.as_raw_fd();
+    let shutdown = ShutdownFlag::spawn();
+    let mut watchdog = PollWatchdog::new();
 
     loop {
+        if shutdown.is_set() {
+            info!("shutdown signal received - event loop exits");
+            break;
+        }
+        watchdog.feed();
         // Wake periodically even without device events: queued control
         // commands (start/stop recording) must not wait for input - a
         // StopRecording on an idle screen has to flush immediately.

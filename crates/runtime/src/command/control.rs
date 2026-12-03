@@ -1,4 +1,6 @@
 use crate::AddSeatRequest;
+use crate::Reply;
+use crate::ReplyReceiver;
 use crate::UpdateSeatRequest;
 
 use smearor_commons_color::AlphaPercent;
@@ -25,7 +27,6 @@ use tangible_objects_model::ProfileReleased;
 use tangible_objects_model::RecordLabel;
 use tangible_objects_model::Registration;
 use tangible_objects_model::RegistrationApplied;
-use tangible_objects_model::RegistrationError;
 use tangible_objects_model::SeatId;
 use tangible_objects_model::SeatName;
 use tangible_objects_model::SeatSession;
@@ -142,7 +143,7 @@ pub enum ControlCommand {
         /// registered (the profile's assigned `PatternId`), the typed
         /// rejection on failure - so interface callers answer with the
         /// real result instead of a fire-and-forget "queued".
-        reply: oneshot::Sender<Result<RegistrationApplied, RegistrationError>>,
+        reply: Reply<RegistrationApplied>,
     },
     /// Compares a candidate profile's fingerprint against the
     /// registered patterns - the `profileLookup`/`find_profile`
@@ -172,7 +173,7 @@ pub enum ControlCommand {
         /// while it runs. Cleanup reverts the activation.
         enable: bool,
         /// Receives the claimed profile or the typed rejection.
-        reply: oneshot::Sender<Result<ProfileClaimed, RegistrationError>>,
+        reply: Reply<ProfileClaimed>,
     },
     /// Releases a claimed profile back to owner-less state
     /// (`releaseProfile`) - the profile stays registered and keeps
@@ -187,7 +188,7 @@ pub enum ControlCommand {
         /// counterpart of `ClaimProfile`'s `enable`.
         disable: bool,
         /// Receives the released profile or the typed rejection.
-        reply: oneshot::Sender<Result<ProfileReleased, RegistrationError>>,
+        reply: Reply<ProfileReleased>,
     },
     /// Replace a registered pattern's geometry/name while keeping its
     /// ID (`UpdateProfile`). Applies to new matches; tracked tangibles
@@ -391,7 +392,7 @@ pub enum ControlCommand {
         /// Owning application taking over the session.
         owner: Owner,
         /// Receives the claimed session or the typed rejection.
-        reply: oneshot::Sender<Result<SeatSession, RegistrationError>>,
+        reply: Reply<SeatSession>,
     },
     /// Releases a claimed seat session - only the current owner may
     /// release (`SESSION_NOT_OWNED_BY`). Its seats go with it; each
@@ -402,7 +403,7 @@ pub enum ControlCommand {
         /// Owner giving up its claim.
         owner: Owner,
         /// Receives the released session or the typed rejection.
-        reply: oneshot::Sender<Result<SeatSession, RegistrationError>>,
+        reply: Reply<SeatSession>,
     },
     /// Adds a seat to a claimed session (`addSeat`) - marker-backed
     /// (`marker: Some`, pose derived once an instance binds) or
@@ -423,7 +424,7 @@ pub enum ControlCommand {
         /// Owner removing the seat - must own its session.
         owner: Owner,
         /// Receives the removed seat or the typed rejection.
-        reply: oneshot::Sender<Result<TableTopSeat, RegistrationError>>,
+        reply: Reply<TableTopSeat>,
     },
     /// Show or hide the seat overlay on the GUI canvas - same
     /// availability as [`Self::SetFieldsVisible`]: headless daemons
@@ -440,10 +441,7 @@ impl ControlCommand {
         registration: Registration,
         owner: Option<Owner>,
         lifetime: Lifetime,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<RegistrationApplied, RegistrationError>>,
-    ) {
+    ) -> (Self, ReplyReceiver<RegistrationApplied>) {
         let (reply, rx) = oneshot::channel();
         (
             Self::Register {
@@ -476,10 +474,7 @@ impl ControlCommand {
         id: PatternId,
         owner: Owner,
         enable: bool,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<ProfileClaimed, RegistrationError>>,
-    ) {
+    ) -> (Self, ReplyReceiver<ProfileClaimed>) {
         let (reply, rx) = oneshot::channel();
         (
             Self::ClaimProfile {
@@ -499,10 +494,7 @@ impl ControlCommand {
         id: PatternId,
         owner: Owner,
         disable: bool,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<ProfileReleased, RegistrationError>>,
-    ) {
+    ) -> (Self, ReplyReceiver<ProfileReleased>) {
         let (reply, rx) = oneshot::channel();
         (
             Self::ReleaseProfile {
@@ -520,10 +512,7 @@ impl ControlCommand {
     pub fn claim_seat_session(
         name: SeatSessionName,
         owner: Owner,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<SeatSession, RegistrationError>>,
-    ) {
+    ) -> (Self, ReplyReceiver<SeatSession>) {
         let (reply, rx) = oneshot::channel();
         (Self::ClaimSeatSession { name, owner, reply }, rx)
     }
@@ -533,10 +522,7 @@ impl ControlCommand {
     pub fn release_seat_session(
         name: SeatSessionName,
         owner: Owner,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<SeatSession, RegistrationError>>,
-    ) {
+    ) -> (Self, ReplyReceiver<SeatSession>) {
         let (reply, rx) = oneshot::channel();
         (Self::ReleaseSeatSession { name, owner, reply }, rx)
     }
@@ -549,10 +535,7 @@ impl ControlCommand {
         name: SeatName,
         marker: Option<PatternId>,
         pose: Option<SeatPose>,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<TableTopSeat, RegistrationError>>,
-    ) {
+    ) -> (Self, ReplyReceiver<TableTopSeat>) {
         let (reply, rx) = oneshot::channel();
         (
             Self::AddSeat(Box::new(AddSeatRequest {
@@ -575,10 +558,7 @@ impl ControlCommand {
         name: Option<SeatName>,
         marker: Option<Option<PatternId>>,
         pose: Option<SeatPose>,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<TableTopSeat, RegistrationError>>,
-    ) {
+    ) -> (Self, ReplyReceiver<TableTopSeat>) {
         let (reply, rx) = oneshot::channel();
         (
             Self::UpdateSeat(Box::new(UpdateSeatRequest {
@@ -595,13 +575,7 @@ impl ControlCommand {
 
     /// Builds a `RemoveSeat` command plus the receiver its caller
     /// awaits for the removed seat or the typed rejection.
-    pub fn remove_seat(
-        seat: SeatId,
-        owner: Owner,
-    ) -> (
-        Self,
-        oneshot::Receiver<Result<TableTopSeat, RegistrationError>>,
-    ) {
+    pub fn remove_seat(seat: SeatId, owner: Owner) -> (Self, ReplyReceiver<TableTopSeat>) {
         let (reply, rx) = oneshot::channel();
         (Self::RemoveSeat { seat, owner, reply }, rx)
     }
