@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["__typename","center","id","patternId","patternName","pending","rotationDeg","rotationRad"]};
+window.SIDEBAR_ITEMS = {"struct":["__typename","center","id","patternId","patternName","pending","pins","rotationDeg","rotationRad"]};
