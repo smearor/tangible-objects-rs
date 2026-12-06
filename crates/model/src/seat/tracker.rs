@@ -342,6 +342,7 @@ mod tests {
     use crate::FrameCount;
     use crate::Owner;
     use crate::PatternId;
+    use crate::PinPositions;
     use crate::RegistrationError;
     use crate::SeatEvent;
     use crate::SeatId;
@@ -379,6 +380,7 @@ mod tests {
             pattern_name: format!("fig-{pattern}").into(),
             center: Vec2::new(x, y),
             rotation_rad: RotationRad::new(rotation),
+            pins: PinPositions::default(),
             pending: false,
             pending_frames: FrameCount::new(0),
             spawn_stability: DEFAULT_SPAWN_STABILITY,

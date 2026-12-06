@@ -159,6 +159,11 @@ impl Tracker {
                 // churn) → re-bind from the fresh solved match; claims
                 // always follow their current pairs.
                 self.pin_map.sync(tangible.id, pattern_match, touches);
+                tangible.pins = self
+                    .slots
+                    .get(&tangible.id)
+                    .map(|slots| touches.positions_of_slots(slots))
+                    .unwrap_or_default();
                 if tangible.pending {
                     // Confirmation: an exact match on the same slot set
                     // confirms immediately; a held partial match counts
@@ -186,12 +191,14 @@ impl Tracker {
         for (match_index, pattern_match) in matches.iter().enumerate() {
             if !used_matches[match_index] {
                 let pending = pattern_match.partial;
+                let bound_slots = pattern_match.slots_of(touches, bind_claimed);
                 let tangible = TrackedTangible {
                     id: self.next_tangible_id,
                     pattern_id: pattern_match.pattern_id,
                     pattern_name: pattern_match.pattern_name.clone(),
                     center: pattern_match.center,
                     rotation_rad: pattern_match.rotation_rad,
+                    pins: touches.positions_of_slots(&bound_slots),
                     pending,
                     // The spawn frame itself is the first held frame.
                     pending_frames: if pending {
@@ -205,8 +212,7 @@ impl Tracker {
                 self.next_tangible_id = TangibleId::new(self.next_tangible_id.as_u32() + 1);
                 self.matched_slots
                     .insert(tangible.id, pattern_match.matched_slots(touches));
-                self.slots
-                    .insert(tangible.id, pattern_match.slots_of(touches, bind_claimed));
+                self.slots.insert(tangible.id, bound_slots);
                 self.pin_map.sync(tangible.id, pattern_match, touches);
                 debug!(pattern = %tangible.pattern_name, id = %tangible.id, "tangible added");
                 self.tracked.push(tangible.clone());
@@ -274,6 +280,8 @@ mod tests {
     use tangible_objects_model::PatternId;
     use tangible_objects_model::PatternMatch;
     use tangible_objects_model::RefIndices;
+    use tangible_objects_model::TouchPointSlot;
+    use tangible_objects_model::TrackingId;
 
     fn pattern_match(id: u32, x: f64, y: f64) -> PatternMatch {
         PatternMatch {
@@ -302,6 +310,25 @@ mod tests {
         assert_eq!(tracker.active().len(), 1);
         assert_eq!(tracker.active()[0].pattern_id, PatternId::new(1));
         assert!(matches!(events.as_slice(), [EngineEvent::TangibleAdded(_)]));
+    }
+
+    #[test]
+    fn tracked_tangible_carries_live_pin_positions() {
+        let mut tracker = Tracker::new(SmoothingAlpha::new(0.4), 200.0, FrameCount::new(30));
+        let mut matched = pattern_match(1, 10.0, 20.0);
+        matched.touch_indices = vec![0, 1, 2].into();
+        let touches = [(7, 8.0, 18.0), (11, 12.0, 18.0), (13, 10.0, 22.0)]
+            .iter()
+            .map(|&(slot, x, y)| tangible_objects_model::TouchPoint {
+                slot: TouchPointSlot::new(slot),
+                tracking_id: TrackingId::new(slot as i32),
+                pos: Vec2::new(x, y),
+            })
+            .collect::<Vec<_>>();
+        tracker.update(&[matched], (&touches).into(), true);
+        let pins = &tracker.active()[0].pins;
+        assert_eq!(pins.len(), 3);
+        assert!(pins.iter().any(|pin| pin.x == 12.0 && pin.y == 18.0));
     }
 
     #[test]

@@ -235,6 +235,7 @@ pub use tangible::TrackedBuf;
 pub use tangible::TrackedSet;
 pub use tangible::TrackedTangible;
 pub use tangible_render_mode::TangibleRenderMode;
+pub use touch_point::PinPositions;
 pub use touch_point::SlotSet;
 pub use touch_point::TouchPoint;
 pub use touch_point::TouchPointSlot;

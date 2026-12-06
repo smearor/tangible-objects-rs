@@ -999,6 +999,13 @@ type ProfileInfo {
 	"""
 	numPoints: PinCount!
 	"""
+	The profile's reference pin geometry in millimeters - the `points`
+	array the figure was trained/registered with, `[]` when the profile
+	stores none. Flat pairs `[x0, y0, x1, y1, ...]` like
+	`RegisterPatternInput.points`.
+	"""
+	points: [Millimeters!]!
+	"""
 	Owning application for runtime registrations; `None` for
 	statically loaded profiles.
 	"""
@@ -2289,6 +2296,14 @@ type TrackedTangible {
 	or an exact match confirms them.
 	"""
 	pending: Boolean!
+	"""
+	Live surface positions of the contact pins bound to this tangible -
+	every slot the tracker mapped onto the figure, resolved to its
+	current position, in arbitrary order. Empty while no bound slot
+	carries a live touch. Flat pairs `[x0, y0, x1, y1, ...]` like
+	`RegisterPatternInput.points`.
+	"""
+	pins: [Millimeters!]!
 	"""
 	Smoothed orientation in degrees.
 	"""

@@ -1,5 +1,6 @@
 use std::ops::Deref;
 
+use super::PinPositions;
 use super::SlotSet;
 use super::TouchPoint;
 use crate::CandidateIndices;
@@ -54,6 +55,17 @@ impl TouchSet<'_> {
             .enumerate()
             .filter(|(_, touch)| slots.contains(&touch.slot))
             .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Positions of the contacts whose slot is in `slots` - the live
+    /// pin geometry of a tracked figure: bound slots resolved to
+    /// their current contact positions, in touch order.
+    pub fn positions_of_slots(&self, slots: &SlotSet) -> PinPositions {
+        self.0
+            .iter()
+            .filter(|touch| slots.contains(&touch.slot))
+            .map(|touch| touch.pos)
             .collect()
     }
 

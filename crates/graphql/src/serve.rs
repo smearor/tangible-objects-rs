@@ -76,6 +76,7 @@ mod tests {
     use tangible_objects_model::FrameCount;
     use tangible_objects_model::PatternId;
     use tangible_objects_model::PinCount;
+    use tangible_objects_model::PinPositions;
     use tangible_objects_model::SlotSet;
     use tangible_objects_model::TangibleId;
     use tangible_objects_model::TrackedTangible;
@@ -90,6 +91,7 @@ mod tests {
             pattern_name: "triangle".into(),
             center: Vec2::new(10.0, 20.0),
             rotation_rad: RotationRad::new(1.0),
+            pins: PinPositions::default(),
             pending: false,
             pending_frames: FrameCount::new(0),
             spawn_stability: DEFAULT_SPAWN_STABILITY,
@@ -155,6 +157,7 @@ mod tests {
                 pattern_id: PatternId::new(1),
                 name: "triangle".into(),
                 num_points: PinCount::new(3),
+                points: PinPositions::default(),
                 owner: None,
                 spawn_on_partial: false,
                 spawn_stability: DEFAULT_SPAWN_STABILITY,

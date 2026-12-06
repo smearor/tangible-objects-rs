@@ -51,7 +51,7 @@ async-graphql = "7"
 async-graphql-axum = "7"
 axum = "0.8"
 cynic = "3.11"
-zbus = { version = "6.6", default-features = false }
+zbus = { version = "6.6", default-features = false, features = ["option-as-array"] }
 rmcp = { version = "3.5", features = ["server", "macros", "schemars", "transport-io", "transport-streamable-http-server"] }
 schemars = "1"
 tokio-stream = { version = "0.1", features = ["sync"] }

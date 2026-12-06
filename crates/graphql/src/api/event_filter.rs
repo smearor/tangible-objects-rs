@@ -101,6 +101,7 @@ mod tests {
     use tangible_objects_model::DEFAULT_SPAWN_STABILITY;
     use tangible_objects_model::FrameCount;
     use tangible_objects_model::PatternId;
+    use tangible_objects_model::PinPositions;
     use tangible_objects_model::TangibleId;
     use tangible_objects_model::TrackedTangible;
 
@@ -153,6 +154,7 @@ mod tests {
             pattern_name: "fig".into(),
             center: Vec2::ZERO,
             rotation_rad: RotationRad::new(0.0),
+            pins: PinPositions::default(),
             pending: false,
             pending_frames: FrameCount::new(0),
             spawn_stability: DEFAULT_SPAWN_STABILITY,

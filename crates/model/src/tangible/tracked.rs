@@ -2,6 +2,7 @@ use super::TangibleId;
 use crate::FrameCount;
 use crate::PatternId;
 use crate::PatternName;
+use crate::PinPositions;
 #[cfg(feature = "cynic")]
 use crate::schema;
 use serde::Deserialize;
@@ -19,8 +20,8 @@ use smearor_commons_geometry::Vec2;
 /// Produced by the engine's `Tracker`; position and rotation are
 /// exponentially smoothed over consecutive frames. Serializes to the
 /// interface-facing flat shape `{id, pattern_id, pattern_name, center_x,
-/// center_y, rotation_deg}` - millimeters and degrees, without the internal
-/// `frames_since_match` hysteresis counter.
+/// center_y, rotation_deg, pins, pending}` - millimeters and degrees,
+/// without the internal `frames_since_match` hysteresis counter.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "async-graphql", derive(async_graphql::SimpleObject))]
 #[cfg_attr(feature = "async-graphql", graphql(complex))]
@@ -36,6 +37,12 @@ pub struct TrackedTangible {
     pub center: Vec2<Millimeters>,
     /// Smoothed orientation in radians.
     pub rotation_rad: RotationRad,
+    /// Live surface positions of the contact pins bound to this
+    /// tangible - every slot the tracker mapped onto the figure,
+    /// resolved to its current position, in touch order. Empty
+    /// while no bound slot carries a live touch.
+    #[cfg_attr(feature = "async-graphql", graphql(skip))]
+    pub pins: PinPositions,
     /// Whether this tangible was spawned by a partial match and has not
     /// yet confirmed (SPAWN_AS_PARTIAL.md). Pending tangibles reserve
     /// their slots but emit no events until the spawn-stability window
@@ -58,13 +65,14 @@ pub struct TrackedTangible {
 
 impl Serialize for TrackedTangible {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut state = serializer.serialize_struct("TrackedTangible", 7)?;
+        let mut state = serializer.serialize_struct("TrackedTangible", 8)?;
         state.serialize_field("id", &self.id)?;
         state.serialize_field("pattern_id", &self.pattern_id)?;
         state.serialize_field("pattern_name", &self.pattern_name)?;
         state.serialize_field("center_x", &self.center.x)?;
         state.serialize_field("center_y", &self.center.y)?;
         state.serialize_field("rotation_deg", &self.rotation_rad.to_degrees())?;
+        state.serialize_field("pins", &self.pins)?;
         state.serialize_field("pending", &self.pending)?;
         state.end()
     }
@@ -78,22 +86,28 @@ impl<'de> Deserialize<'de> for TrackedTangible {
     where
         D: Deserializer<'de>,
     {
+        // Field order matches the serialized wire order - D-Bus
+        // structs deserialize positionally, the two GraphQL-shape
+        // alternatives (`center`, `rotation_rad`) trail with serde's
+        // implicit `Option` default.
         #[derive(Deserialize)]
         #[serde(rename_all = "camelCase")]
         struct Helper {
             id: TangibleId,
             pattern_id: PatternId,
             pattern_name: PatternName,
-            center: Option<Vec2<Millimeters>>,
             #[serde(default, alias = "center_x")]
             center_x: Option<f64>,
             #[serde(default, alias = "center_y")]
             center_y: Option<f64>,
-            rotation_rad: Option<RotationRad>,
             #[serde(default)]
             rotation_deg: Option<f64>,
             #[serde(default)]
+            pins: PinPositions,
+            #[serde(default)]
             pending: bool,
+            center: Option<Vec2<Millimeters>>,
+            rotation_rad: Option<RotationRad>,
         }
         let h = Helper::deserialize(deserializer)?;
         let center = h.center.unwrap_or_else(|| {
@@ -112,6 +126,7 @@ impl<'de> Deserialize<'de> for TrackedTangible {
             pattern_name: h.pattern_name,
             center,
             rotation_rad,
+            pins: h.pins,
             pending: h.pending,
             pending_frames: FrameCount::default(),
             spawn_stability: FrameCount::default(),
@@ -137,11 +152,17 @@ impl TrackedTangible {
     async fn rotation_deg(&self) -> f64 {
         self.rotation_rad.to_degrees()
     }
+
+    /// The live pin positions as flat `[x0, y0, ...]` pairs - the
+    /// `RegisterPatternInput.points` wire convention.
+    async fn pins(&self) -> Vec<Millimeters> {
+        self.pins.to_flat()
+    }
 }
 
 #[cfg(feature = "zbus")]
 impl zbus::Type for TrackedTangible {
-    const SIGNATURE: &'static zbus::Signature = &zbus::signature!("(uusddd)");
+    const SIGNATURE: &'static zbus::Signature = &zbus::signature!("(uusdddadb)");
 }
 
 #[cfg(feature = "cynic")]
@@ -169,6 +190,8 @@ impl cynic::QueryFragment for TrackedTangible {
         let _ = point.select_field::<schema::__fields::Point::y, f64>();
         let _ = builder
             .select_field::<schema::__fields::TrackedTangible::rotationRad, schema::RotationRad>();
+        let _ = builder
+            .select_field::<schema::__fields::TrackedTangible::pins, Vec<schema::Millimeters>>();
         let _ = builder.select_field::<schema::__fields::TrackedTangible::pending, bool>();
     }
 }

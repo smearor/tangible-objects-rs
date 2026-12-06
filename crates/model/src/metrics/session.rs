@@ -247,6 +247,7 @@ mod tests {
     use crate::FrameCount;
     use crate::PatternId;
     use crate::PatternMatch;
+    use crate::PinPositions;
     use crate::RefIndices;
     use crate::TangibleId;
     use crate::TouchPoint;
@@ -288,6 +289,7 @@ mod tests {
             pattern_name: "fig".into(),
             center: Vec2::new(0.0, 0.0),
             rotation_rad: RotationRad::new(0.0),
+            pins: PinPositions::default(),
             pending: false,
             pending_frames: FrameCount::new(0),
             spawn_stability: DEFAULT_SPAWN_STABILITY,

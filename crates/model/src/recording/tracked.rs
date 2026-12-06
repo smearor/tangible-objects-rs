@@ -99,6 +99,7 @@ mod tests {
     use super::TrackedRecord;
     use crate::DEFAULT_SPAWN_STABILITY;
     use crate::FrameCount;
+    use crate::PinPositions;
     use crate::TangibleId;
     use crate::TrackedTangible;
     use smearor_commons_geometry::RotationRad;
@@ -111,6 +112,7 @@ mod tests {
             pattern_name: "TestFigur-5P".into(),
             center: Vec2::new(171.94, 80.84),
             rotation_rad: RotationRad::new(std::f64::consts::PI),
+            pins: PinPositions::default(),
             pending: false,
             pending_frames: FrameCount::new(0),
             spawn_stability: DEFAULT_SPAWN_STABILITY,

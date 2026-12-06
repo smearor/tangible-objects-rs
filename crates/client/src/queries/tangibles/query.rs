@@ -37,6 +37,7 @@ mod tests {
             "patternName",
             "center",
             "rotationRad",
+            "pins",
             "pending",
             "x",
             "y",
