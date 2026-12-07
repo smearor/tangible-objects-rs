@@ -23,6 +23,7 @@ use tangible_objects_model::Calibration;
 use tangible_objects_model::CardFootprint;
 use tangible_objects_model::ContactCount;
 use tangible_objects_model::DeadZone;
+use tangible_objects_model::DeadZoneName;
 use tangible_objects_model::DeviceInfo;
 use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FieldCount;
@@ -46,7 +47,6 @@ use tangible_objects_model::TangibleRenderMode;
 use tangible_objects_model::TouchPoint;
 use tangible_objects_model::TouchPointSlot;
 use tangible_objects_model::TrackedTangible;
-use tangible_objects_model::TrackingId;
 use tangible_objects_runtime::EngineHandle;
 
 use crate::BackgroundAlpha;
@@ -272,6 +272,11 @@ pub struct SharedState {
     /// position before the hash sees the move (`--signature-
     /// hysteresis-mm`, tunable in the parameters card).
     pub signature_hysteresis: Millimeters,
+    /// Debounced dead-zone hit sets for the signature - a contact
+    /// must hold its changed slot set `ZONE_HIT_STABILITY` refreshes
+    /// before the indicators repaint (an intermittent ghost flapping
+    /// in and out of its zone never stabilizes).
+    signature_zone_hits: HashMap<DeadZoneName, ZoneHitState>,
 }
 
 /// Default for [`SharedState::signature_hysteresis`] - sensor noise
@@ -284,6 +289,25 @@ pub const DEFAULT_SIGNATURE_HYSTERESIS: Millimeters = Millimeters::new(1.0);
 /// figure radii).
 const ROTATION_PER_HYSTERESIS_MM: f64 = 0.035;
 
+/// Frames a dead-zone hit set must hold its changed value before the
+/// signature adopts it (~100 ms at a streaming 50 fps surface).
+const ZONE_HIT_STABILITY: u8 = 5;
+
+/// Debounce state of one zone's hit set: the emitted set plus the
+/// last seen set and how many refreshes it has already held - a
+/// flapping A↔B contact keeps changing `last_seen`, so its streak
+/// never reaches [`ZONE_HIT_STABILITY`] and the emitted set stays.
+#[derive(Debug, Default, Clone)]
+struct ZoneHitState {
+    /// The set last hashed into the signature.
+    emitted: Vec<TouchPointSlot>,
+    /// The set computed on the previous refresh.
+    last_seen: Vec<TouchPointSlot>,
+    /// Consecutive refreshes `last_seen` was stable while differing
+    /// from `emitted`.
+    streak: u8,
+}
+
 /// Identity of a position/rotation channel in the hot signature -
 /// the hysteresis maps key emitted values by who produced them, so a
 /// contact jittering across a quantization boundary cannot flip the
@@ -294,8 +318,11 @@ enum SignatureChannel {
     Touch(TouchPointSlot),
     /// Tracked tangible, keyed by its tangible ID.
     Tracked(TangibleId),
-    /// Raw pattern match, keyed by pattern.
-    Match(PatternId),
+    /// Raw pattern match, keyed by pattern plus its occurrence index
+    /// within the frame - multi-instance and partial matches of one
+    /// pattern would otherwise share an anchor and ping-pong the
+    /// emitted value on every refresh.
+    Match(PatternId, u32),
 }
 
 /// Sends a `ControlCommand` over the runtime's command channel - the
@@ -405,6 +432,7 @@ impl SharedState {
             signature_positions: HashMap::new(),
             signature_rotations: HashMap::new(),
             signature_hysteresis: options.signature_hysteresis,
+            signature_zone_hits: HashMap::new(),
         }))
     }
 
@@ -587,6 +615,7 @@ impl SharedState {
                 tangible.rotation_rad,
             );
         }
+        let mut match_instances: HashMap<PatternId, u32> = HashMap::new();
         for pattern_match in &self.matches {
             pattern_match.pattern_id.hash(&mut hasher);
             pattern_match.pattern_name.hash(&mut hasher);
@@ -594,19 +623,18 @@ impl SharedState {
             for index in pattern_match.all_indices() {
                 hasher.write_usize(index);
             }
-            self.emit_position(
-                &mut positions,
-                &mut hasher,
-                SignatureChannel::Match(pattern_match.pattern_id),
-                pattern_match.center,
-            );
+            let instance = match_instances.entry(pattern_match.pattern_id).or_insert(0);
+            let channel = SignatureChannel::Match(pattern_match.pattern_id, *instance);
+            *instance += 1;
+            self.emit_position(&mut positions, &mut hasher, channel, pattern_match.center);
             self.emit_rotation(
                 &mut rotations,
                 &mut hasher,
-                SignatureChannel::Match(pattern_match.pattern_id),
+                channel,
                 pattern_match.rotation_rad,
             );
         }
+        let mut zone_hits = HashMap::new();
         // Trajectory samples are append-only - already emitted points
         // never move and the newest point is ≥2 mm from its
         // predecessor by construction, so the sample count plus the
@@ -621,23 +649,49 @@ impl SharedState {
         }
         // Suppressed contacts feed the dead-zone hit indicators
         // (card dots/slots and ring faces), not the canvas - hash
-        // the per-zone hitting (slot, tracking-id) sets instead of
-        // positions, so a contact jittering inside its zone keeps
-        // the indicator stable.
+        // the per-zone hitting slot set instead of positions, so a
+        // contact jittering inside its zone keeps the indicator
+        // stable. Tracking IDs stay out deliberately (a ghost
+        // re-identifies constantly) and the set is debounced per
+        // zone: an intermittent contact flapping in and out never
+        // holds a new set long enough to emit it.
         for zone in &self.dead_zones {
             if !zone.enabled {
                 continue;
             }
-            let mut hits: Vec<(TouchPointSlot, TrackingId)> = self
+            let mut hits: Vec<TouchPointSlot> = self
                 .unfiltered_touches
                 .iter()
                 .filter(|touch| zone.contains(&touch.pos))
-                .map(|touch| (touch.slot, touch.tracking_id))
+                .map(|touch| touch.slot)
                 .collect();
             hits.sort_unstable();
             zone.name.hash(&mut hasher);
-            hits.hash(&mut hasher);
+            let state = self
+                .signature_zone_hits
+                .get(&zone.name)
+                .cloned()
+                .unwrap_or_default();
+            let (emitted, streak) = if hits == state.last_seen {
+                if hits != state.emitted && state.streak + 1 >= ZONE_HIT_STABILITY {
+                    (hits.clone(), 0)
+                } else {
+                    (state.emitted, state.streak + 1)
+                }
+            } else {
+                (state.emitted, 0)
+            };
+            zone_hits.insert(
+                zone.name.clone(),
+                ZoneHitState {
+                    emitted: emitted.clone(),
+                    last_seen: hits,
+                    streak,
+                },
+            );
+            emitted.hash(&mut hasher);
         }
+        self.signature_zone_hits = zone_hits;
         self.signature_positions = positions;
         self.signature_rotations = rotations;
         hasher.finish()
