@@ -464,184 +464,163 @@
 <a href=#464 id=464 data-nosnippet>464</a>
 <a href=#465 id=465 data-nosnippet>465</a>    <span class="doccomment">/// Recomputes and caches [`Self::hot_signature`] - call after
 <a href=#466 id=466 data-nosnippet>466</a>    /// the per-frame channels (`touches`, `unfiltered_touches`,
-<a href=#467 id=467 data-nosnippet>467</a>    /// `tracked`, `matches`, `trajectories`, `metrics`) were
-<a href=#468 id=468 data-nosnippet>468</a>    /// written.
-<a href=#469 id=469 data-nosnippet>469</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>refresh_hot_signature(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
-<a href=#470 id=470 data-nosnippet>470</a>        <span class="self">self</span>.hot_signature_cache = <span class="self">self</span>.compute_hot_signature();
-<a href=#471 id=471 data-nosnippet>471</a>    }
-<a href=#472 id=472 data-nosnippet>472</a>
-<a href=#473 id=473 data-nosnippet>473</a>    <span class="doccomment">/// Change-detection hash over the per-frame channels
-<a href=#474 id=474 data-nosnippet>474</a>    /// [`crate::draw`] and the metric-driven card widgets paint.
-<a href=#475 id=475 data-nosnippet>475</a>    /// Position channels are bucketed so resting-object jitter
-<a href=#476 id=476 data-nosnippet>476</a>    /// stays out; the metric counters make it usable as the change
-<a href=#477 id=477 data-nosnippet>477</a>    /// signal for meter widgets fed from [`SessionMetrics`].
-<a href=#478 id=478 data-nosnippet>478</a>    </span><span class="kw">fn </span>compute_hot_signature(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u64 {
-<a href=#479 id=479 data-nosnippet>479</a>        <span class="kw">let </span><span class="kw-2">mut </span>hasher = DefaultHasher::new();
-<a href=#480 id=480 data-nosnippet>480</a>        <span class="kw">for </span>touch <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.touches {
-<a href=#481 id=481 data-nosnippet>481</a>            touch.slot.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#482 id=482 data-nosnippet>482</a>            <span class="self">Self</span>::pos_bucket(touch.pos).hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#483 id=483 data-nosnippet>483</a>        }
-<a href=#484 id=484 data-nosnippet>484</a>        <span class="kw">for </span>tangible <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.tracked {
-<a href=#485 id=485 data-nosnippet>485</a>            tangible.id.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#486 id=486 data-nosnippet>486</a>            tangible.pattern_id.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#487 id=487 data-nosnippet>487</a>            tangible.pending.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#488 id=488 data-nosnippet>488</a>            <span class="self">Self</span>::pos_bucket(tangible.center).hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#489 id=489 data-nosnippet>489</a>            hasher.write_i64(<span class="self">Self</span>::rad_bucket(tangible.rotation_rad));
-<a href=#490 id=490 data-nosnippet>490</a>        }
-<a href=#491 id=491 data-nosnippet>491</a>        <span class="kw">for </span>pattern_match <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.matches {
-<a href=#492 id=492 data-nosnippet>492</a>            pattern_match.pattern_id.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#493 id=493 data-nosnippet>493</a>            pattern_match.pattern_name.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#494 id=494 data-nosnippet>494</a>            pattern_match.partial.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#495 id=495 data-nosnippet>495</a>            <span class="kw">for </span>index <span class="kw">in </span>pattern_match.all_indices() {
-<a href=#496 id=496 data-nosnippet>496</a>                hasher.write_usize(index);
-<a href=#497 id=497 data-nosnippet>497</a>            }
-<a href=#498 id=498 data-nosnippet>498</a>            <span class="self">Self</span>::pos_bucket(pattern_match.center).hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#499 id=499 data-nosnippet>499</a>            hasher.write_i64(<span class="self">Self</span>::rad_bucket(pattern_match.rotation_rad));
-<a href=#500 id=500 data-nosnippet>500</a>        }
-<a href=#501 id=501 data-nosnippet>501</a>        <span class="kw">for </span>trajectory <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.trajectories {
-<a href=#502 id=502 data-nosnippet>502</a>            <span class="kw">for </span>point <span class="kw">in </span>trajectory {
-<a href=#503 id=503 data-nosnippet>503</a>                <span class="self">Self</span>::pos_bucket(<span class="kw-2">*</span>point).hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#504 id=504 data-nosnippet>504</a>            }
-<a href=#505 id=505 data-nosnippet>505</a>        }
-<a href=#506 id=506 data-nosnippet>506</a>        <span class="comment">// Suppressed contacts move independently of `touches` -
-<a href=#507 id=507 data-nosnippet>507</a>        // the dead-zone card's hit indicators read this set.
-<a href=#508 id=508 data-nosnippet>508</a>        </span><span class="kw">for </span>touch <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.unfiltered_touches {
-<a href=#509 id=509 data-nosnippet>509</a>            touch.slot.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#510 id=510 data-nosnippet>510</a>            <span class="self">Self</span>::pos_bucket(touch.pos).hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#511 id=511 data-nosnippet>511</a>        }
-<a href=#512 id=512 data-nosnippet>512</a>        <span class="comment">// Metric counters: every published frame increments
-<a href=#513 id=513 data-nosnippet>513</a>        // `frames`, so a stable counter set means no frame
-<a href=#514 id=514 data-nosnippet>514</a>        // arrived and every metric-derived widget (sparkline,
-<a href=#515 id=515 data-nosnippet>515</a>        // rate strips, sankey, match meters) is static.
-<a href=#516 id=516 data-nosnippet>516</a>        // `fps`/`avg_fps` additionally carry the rate labels.
-<a href=#517 id=517 data-nosnippet>517</a>        </span><span class="kw">let </span>metrics = <span class="kw-2">&amp;</span><span class="self">self</span>.metrics;
-<a href=#518 id=518 data-nosnippet>518</a>        metrics.frames.as_u64().hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#519 id=519 data-nosnippet>519</a>        metrics.tracked_frames.as_u64().hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#520 id=520 data-nosnippet>520</a>        metrics.active_frames.as_u64().hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#521 id=521 data-nosnippet>521</a>        metrics.generic_frames.as_u64().hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#522 id=522 data-nosnippet>522</a>        metrics.contacts.as_u32().hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#523 id=523 data-nosnippet>523</a>        metrics.candidates_tested.as_u64().hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#524 id=524 data-nosnippet>524</a>        metrics.tangible_count.as_u64().hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#525 id=525 data-nosnippet>525</a>        metrics
-<a href=#526 id=526 data-nosnippet>526</a>            .fps
-<a href=#527 id=527 data-nosnippet>527</a>            .map(|rate| rate.as_f64().to_bits())
-<a href=#528 id=528 data-nosnippet>528</a>            .hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#529 id=529 data-nosnippet>529</a>        metrics
-<a href=#530 id=530 data-nosnippet>530</a>            .avg_fps
-<a href=#531 id=531 data-nosnippet>531</a>            .map(|rate| rate.as_f64().to_bits())
-<a href=#532 id=532 data-nosnippet>532</a>            .hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#533 id=533 data-nosnippet>533</a>        <span class="comment">// Fold `slot_churn` order-independently - HashMap
-<a href=#534 id=534 data-nosnippet>534</a>        // iteration order must not perturb the signature.
-<a href=#535 id=535 data-nosnippet>535</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>churn = metrics.slot_churn.len() <span class="kw">as </span>u64;
-<a href=#536 id=536 data-nosnippet>536</a>        <span class="kw">for </span>(slot, count) <span class="kw">in </span><span class="kw-2">&amp;</span>metrics.slot_churn {
-<a href=#537 id=537 data-nosnippet>537</a>            <span class="kw">let </span><span class="kw-2">mut </span>entry = DefaultHasher::new();
-<a href=#538 id=538 data-nosnippet>538</a>            slot.as_u32().hash(<span class="kw-2">&amp;mut </span>entry);
-<a href=#539 id=539 data-nosnippet>539</a>            count.as_u32().hash(<span class="kw-2">&amp;mut </span>entry);
-<a href=#540 id=540 data-nosnippet>540</a>            churn ^= entry.finish();
-<a href=#541 id=541 data-nosnippet>541</a>        }
-<a href=#542 id=542 data-nosnippet>542</a>        churn.hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#543 id=543 data-nosnippet>543</a>        hasher.finish()
-<a href=#544 id=544 data-nosnippet>544</a>    }
-<a href=#545 id=545 data-nosnippet>545</a>
-<a href=#546 id=546 data-nosnippet>546</a>    <span class="doccomment">/// Signature over the command/toggle-driven fields [`crate::draw`]
-<a href=#547 id=547 data-nosnippet>547</a>    /// paints - compared exactly via their `Debug` rendering. Too
-<a href=#548 id=548 data-nosnippet>548</a>    /// expensive for every tick; the draw timer checks it on a slower
-<a href=#549 id=549 data-nosnippet>549</a>    /// cadence since these overlays tolerate a fraction-of-a-second
-<a href=#550 id=550 data-nosnippet>550</a>    /// repaint lag.
-<a href=#551 id=551 data-nosnippet>551</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>cold_signature(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u64 {
-<a href=#552 id=552 data-nosnippet>552</a>        <span class="kw">let </span><span class="kw-2">mut </span>hasher = DefaultHasher::new();
-<a href=#553 id=553 data-nosnippet>553</a>        <span class="macro">format!</span>(
-<a href=#554 id=554 data-nosnippet>554</a>            <span class="string">"{:?}{:?}{:?}"</span>,
+<a href=#467 id=467 data-nosnippet>467</a>    /// `tracked`, `matches`, `trajectories`) were written.
+<a href=#468 id=468 data-nosnippet>468</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>refresh_hot_signature(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
+<a href=#469 id=469 data-nosnippet>469</a>        <span class="self">self</span>.hot_signature_cache = <span class="self">self</span>.compute_hot_signature();
+<a href=#470 id=470 data-nosnippet>470</a>    }
+<a href=#471 id=471 data-nosnippet>471</a>
+<a href=#472 id=472 data-nosnippet>472</a>    <span class="doccomment">/// Change-detection hash over the per-frame channels
+<a href=#473 id=473 data-nosnippet>473</a>    /// [`crate::draw`] paints and the live card widgets read.
+<a href=#474 id=474 data-nosnippet>474</a>    /// Position channels are bucketed so resting-object jitter
+<a href=#475 id=475 data-nosnippet>475</a>    /// stays out. Metrics are intentionally excluded - see
+<a href=#476 id=476 data-nosnippet>476</a>    /// [`Self::frames_moved`].
+<a href=#477 id=477 data-nosnippet>477</a>    </span><span class="kw">fn </span>compute_hot_signature(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u64 {
+<a href=#478 id=478 data-nosnippet>478</a>        <span class="kw">let </span><span class="kw-2">mut </span>hasher = DefaultHasher::new();
+<a href=#479 id=479 data-nosnippet>479</a>        <span class="kw">for </span>touch <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.touches {
+<a href=#480 id=480 data-nosnippet>480</a>            touch.slot.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#481 id=481 data-nosnippet>481</a>            <span class="self">Self</span>::pos_bucket(touch.pos).hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#482 id=482 data-nosnippet>482</a>        }
+<a href=#483 id=483 data-nosnippet>483</a>        <span class="kw">for </span>tangible <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.tracked {
+<a href=#484 id=484 data-nosnippet>484</a>            tangible.id.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#485 id=485 data-nosnippet>485</a>            tangible.pattern_id.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#486 id=486 data-nosnippet>486</a>            tangible.pending.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#487 id=487 data-nosnippet>487</a>            <span class="self">Self</span>::pos_bucket(tangible.center).hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#488 id=488 data-nosnippet>488</a>            hasher.write_i64(<span class="self">Self</span>::rad_bucket(tangible.rotation_rad));
+<a href=#489 id=489 data-nosnippet>489</a>        }
+<a href=#490 id=490 data-nosnippet>490</a>        <span class="kw">for </span>pattern_match <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.matches {
+<a href=#491 id=491 data-nosnippet>491</a>            pattern_match.pattern_id.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#492 id=492 data-nosnippet>492</a>            pattern_match.pattern_name.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#493 id=493 data-nosnippet>493</a>            pattern_match.partial.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#494 id=494 data-nosnippet>494</a>            <span class="kw">for </span>index <span class="kw">in </span>pattern_match.all_indices() {
+<a href=#495 id=495 data-nosnippet>495</a>                hasher.write_usize(index);
+<a href=#496 id=496 data-nosnippet>496</a>            }
+<a href=#497 id=497 data-nosnippet>497</a>            <span class="self">Self</span>::pos_bucket(pattern_match.center).hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#498 id=498 data-nosnippet>498</a>            hasher.write_i64(<span class="self">Self</span>::rad_bucket(pattern_match.rotation_rad));
+<a href=#499 id=499 data-nosnippet>499</a>        }
+<a href=#500 id=500 data-nosnippet>500</a>        <span class="kw">for </span>trajectory <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.trajectories {
+<a href=#501 id=501 data-nosnippet>501</a>            <span class="kw">for </span>point <span class="kw">in </span>trajectory {
+<a href=#502 id=502 data-nosnippet>502</a>                <span class="self">Self</span>::pos_bucket(<span class="kw-2">*</span>point).hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#503 id=503 data-nosnippet>503</a>            }
+<a href=#504 id=504 data-nosnippet>504</a>        }
+<a href=#505 id=505 data-nosnippet>505</a>        <span class="comment">// Suppressed contacts move independently of `touches` -
+<a href=#506 id=506 data-nosnippet>506</a>        // the dead-zone card's hit indicators read this set.
+<a href=#507 id=507 data-nosnippet>507</a>        </span><span class="kw">for </span>touch <span class="kw">in </span><span class="kw-2">&amp;</span><span class="self">self</span>.unfiltered_touches {
+<a href=#508 id=508 data-nosnippet>508</a>            touch.slot.hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#509 id=509 data-nosnippet>509</a>            <span class="self">Self</span>::pos_bucket(touch.pos).hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#510 id=510 data-nosnippet>510</a>        }
+<a href=#511 id=511 data-nosnippet>511</a>        hasher.finish()
+<a href=#512 id=512 data-nosnippet>512</a>    }
+<a href=#513 id=513 data-nosnippet>513</a>
+<a href=#514 id=514 data-nosnippet>514</a>    <span class="doccomment">/// Whether the metrics counters moved since `frames` - the
+<a href=#515 id=515 data-nosnippet>515</a>    /// canvas deliberately does *not* gate on metrics: every
+<a href=#516 id=516 data-nosnippet>516</a>    /// published frame bumps the counters, so folding them into
+<a href=#517 id=517 data-nosnippet>517</a>    /// the repaint signature would render continuously while a
+<a href=#518 id=518 data-nosnippet>518</a>    /// resting field streams. Metric-driven card widgets gate on
+<a href=#519 id=519 data-nosnippet>519</a>    /// this instead - a stable frame count means no frame
+<a href=#520 id=520 data-nosnippet>520</a>    /// arrived and every meter is static.
+<a href=#521 id=521 data-nosnippet>521</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>frames_moved(<span class="kw-2">&amp;</span><span class="self">self</span>, last: u64) -&gt; bool {
+<a href=#522 id=522 data-nosnippet>522</a>        <span class="self">self</span>.metrics.frames.as_u64() != last
+<a href=#523 id=523 data-nosnippet>523</a>    }
+<a href=#524 id=524 data-nosnippet>524</a>
+<a href=#525 id=525 data-nosnippet>525</a>    <span class="doccomment">/// Signature over the command/toggle-driven fields [`crate::draw`]
+<a href=#526 id=526 data-nosnippet>526</a>    /// paints - compared exactly via their `Debug` rendering. Too
+<a href=#527 id=527 data-nosnippet>527</a>    /// expensive for every tick; the draw timer checks it on a slower
+<a href=#528 id=528 data-nosnippet>528</a>    /// cadence since these overlays tolerate a fraction-of-a-second
+<a href=#529 id=529 data-nosnippet>529</a>    /// repaint lag.
+<a href=#530 id=530 data-nosnippet>530</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>cold_signature(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u64 {
+<a href=#531 id=531 data-nosnippet>531</a>        <span class="kw">let </span><span class="kw-2">mut </span>hasher = DefaultHasher::new();
+<a href=#532 id=532 data-nosnippet>532</a>        <span class="macro">format!</span>(
+<a href=#533 id=533 data-nosnippet>533</a>            <span class="string">"{:?}{:?}{:?}"</span>,
+<a href=#534 id=534 data-nosnippet>534</a>            (
+<a href=#535 id=535 data-nosnippet>535</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.device_error,
+<a href=#536 id=536 data-nosnippet>536</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.message,
+<a href=#537 id=537 data-nosnippet>537</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.calibration,
+<a href=#538 id=538 data-nosnippet>538</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.rotation,
+<a href=#539 id=539 data-nosnippet>539</a>                std::mem::discriminant(<span class="kw-2">&amp;</span><span class="self">self</span>.mode),
+<a href=#540 id=540 data-nosnippet>540</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.stable,
+<a href=#541 id=541 data-nosnippet>541</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.stable_frames,
+<a href=#542 id=542 data-nosnippet>542</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.training_match,
+<a href=#543 id=543 data-nosnippet>543</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.profile_bounds_visible,
+<a href=#544 id=544 data-nosnippet>544</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.render_mode,
+<a href=#545 id=545 data-nosnippet>545</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.pattern_styles,
+<a href=#546 id=546 data-nosnippet>546</a>            ),
+<a href=#547 id=547 data-nosnippet>547</a>            (
+<a href=#548 id=548 data-nosnippet>548</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spells_visible,
+<a href=#549 id=549 data-nosnippet>549</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spell_diagnostics,
+<a href=#550 id=550 data-nosnippet>550</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spell_candidates,
+<a href=#551 id=551 data-nosnippet>551</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spells,
+<a href=#552 id=552 data-nosnippet>552</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spell_markers,
+<a href=#553 id=553 data-nosnippet>553</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.last_spell.as_ref().map(|(matched, <span class="kw">_</span>)| matched),
+<a href=#554 id=554 data-nosnippet>554</a>            ),
 <a href=#555 id=555 data-nosnippet>555</a>            (
-<a href=#556 id=556 data-nosnippet>556</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.device_error,
-<a href=#557 id=557 data-nosnippet>557</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.message,
-<a href=#558 id=558 data-nosnippet>558</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.calibration,
-<a href=#559 id=559 data-nosnippet>559</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.rotation,
-<a href=#560 id=560 data-nosnippet>560</a>                std::mem::discriminant(<span class="kw-2">&amp;</span><span class="self">self</span>.mode),
-<a href=#561 id=561 data-nosnippet>561</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.stable,
-<a href=#562 id=562 data-nosnippet>562</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.stable_frames,
-<a href=#563 id=563 data-nosnippet>563</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.training_match,
-<a href=#564 id=564 data-nosnippet>564</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.profile_bounds_visible,
-<a href=#565 id=565 data-nosnippet>565</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.render_mode,
-<a href=#566 id=566 data-nosnippet>566</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.pattern_styles,
-<a href=#567 id=567 data-nosnippet>567</a>            ),
-<a href=#568 id=568 data-nosnippet>568</a>            (
-<a href=#569 id=569 data-nosnippet>569</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spells_visible,
-<a href=#570 id=570 data-nosnippet>570</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spell_diagnostics,
-<a href=#571 id=571 data-nosnippet>571</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spell_candidates,
-<a href=#572 id=572 data-nosnippet>572</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spells,
-<a href=#573 id=573 data-nosnippet>573</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.spell_markers,
-<a href=#574 id=574 data-nosnippet>574</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.last_spell.as_ref().map(|(matched, <span class="kw">_</span>)| matched),
-<a href=#575 id=575 data-nosnippet>575</a>            ),
-<a href=#576 id=576 data-nosnippet>576</a>            (
-<a href=#577 id=577 data-nosnippet>577</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.edge_margin_visible,
-<a href=#578 id=578 data-nosnippet>578</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.edge_margin,
-<a href=#579 id=579 data-nosnippet>579</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.fields_visible,
-<a href=#580 id=580 data-nosnippet>580</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.field_sets,
-<a href=#581 id=581 data-nosnippet>581</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.grid_visible,
-<a href=#582 id=582 data-nosnippet>582</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.positions_visible,
-<a href=#583 id=583 data-nosnippet>583</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.ruler_visible,
-<a href=#584 id=584 data-nosnippet>584</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.seats_visible,
-<a href=#585 id=585 data-nosnippet>585</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.seat_sessions,
-<a href=#586 id=586 data-nosnippet>586</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.dead_zones_visible,
-<a href=#587 id=587 data-nosnippet>587</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.dead_zones,
-<a href=#588 id=588 data-nosnippet>588</a>            )
-<a href=#589 id=589 data-nosnippet>589</a>        )
-<a href=#590 id=590 data-nosnippet>590</a>        .hash(<span class="kw-2">&amp;mut </span>hasher);
-<a href=#591 id=591 data-nosnippet>591</a>        hasher.finish()
-<a href=#592 id=592 data-nosnippet>592</a>    }
-<a href=#593 id=593 data-nosnippet>593</a>
-<a href=#594 id=594 data-nosnippet>594</a>    <span class="doccomment">/// Whether the spell-match flash is still fading - the only
-<a href=#595 id=595 data-nosnippet>595</a>    /// time-animated scene element, so it repaints without a
-<a href=#596 id=596 data-nosnippet>596</a>    /// signature change for its ~1.5 s fade.
-<a href=#597 id=597 data-nosnippet>597</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>spell_flash_active(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
-<a href=#598 id=598 data-nosnippet>598</a>        <span class="self">self</span>.last_spell
-<a href=#599 id=599 data-nosnippet>599</a>            .as_ref()
-<a href=#600 id=600 data-nosnippet>600</a>            .is_some_and(|(<span class="kw">_</span>, at)| at.elapsed().as_secs_f64() &lt; <span class="number">1.6</span>)
-<a href=#601 id=601 data-nosnippet>601</a>    }
-<a href=#602 id=602 data-nosnippet>602</a>
-<a href=#603 id=603 data-nosnippet>603</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>is_card_contact(<span class="kw-2">&amp;</span><span class="self">self</span>, touch: <span class="kw-2">&amp;</span>TouchPoint) -&gt; bool {
-<a href=#604 id=604 data-nosnippet>604</a>        <span class="self">self</span>.card_grabs.contains(<span class="kw-2">&amp;</span>touch.slot)
+<a href=#556 id=556 data-nosnippet>556</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.edge_margin_visible,
+<a href=#557 id=557 data-nosnippet>557</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.edge_margin,
+<a href=#558 id=558 data-nosnippet>558</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.fields_visible,
+<a href=#559 id=559 data-nosnippet>559</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.field_sets,
+<a href=#560 id=560 data-nosnippet>560</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.grid_visible,
+<a href=#561 id=561 data-nosnippet>561</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.positions_visible,
+<a href=#562 id=562 data-nosnippet>562</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.ruler_visible,
+<a href=#563 id=563 data-nosnippet>563</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.seats_visible,
+<a href=#564 id=564 data-nosnippet>564</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.seat_sessions,
+<a href=#565 id=565 data-nosnippet>565</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.dead_zones_visible,
+<a href=#566 id=566 data-nosnippet>566</a>                <span class="kw-2">&amp;</span><span class="self">self</span>.dead_zones,
+<a href=#567 id=567 data-nosnippet>567</a>            )
+<a href=#568 id=568 data-nosnippet>568</a>        )
+<a href=#569 id=569 data-nosnippet>569</a>        .hash(<span class="kw-2">&amp;mut </span>hasher);
+<a href=#570 id=570 data-nosnippet>570</a>        hasher.finish()
+<a href=#571 id=571 data-nosnippet>571</a>    }
+<a href=#572 id=572 data-nosnippet>572</a>
+<a href=#573 id=573 data-nosnippet>573</a>    <span class="doccomment">/// Whether the spell-match flash is still fading - the only
+<a href=#574 id=574 data-nosnippet>574</a>    /// time-animated scene element, so it repaints without a
+<a href=#575 id=575 data-nosnippet>575</a>    /// signature change for its ~1.5 s fade.
+<a href=#576 id=576 data-nosnippet>576</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>spell_flash_active(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
+<a href=#577 id=577 data-nosnippet>577</a>        <span class="self">self</span>.last_spell
+<a href=#578 id=578 data-nosnippet>578</a>            .as_ref()
+<a href=#579 id=579 data-nosnippet>579</a>            .is_some_and(|(<span class="kw">_</span>, at)| at.elapsed().as_secs_f64() &lt; <span class="number">1.6</span>)
+<a href=#580 id=580 data-nosnippet>580</a>    }
+<a href=#581 id=581 data-nosnippet>581</a>
+<a href=#582 id=582 data-nosnippet>582</a>    <span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>is_card_contact(<span class="kw-2">&amp;</span><span class="self">self</span>, touch: <span class="kw-2">&amp;</span>TouchPoint) -&gt; bool {
+<a href=#583 id=583 data-nosnippet>583</a>        <span class="self">self</span>.card_grabs.contains(<span class="kw-2">&amp;</span>touch.slot)
+<a href=#584 id=584 data-nosnippet>584</a>    }
+<a href=#585 id=585 data-nosnippet>585</a>
+<a href=#586 id=586 data-nosnippet>586</a>    <span class="doccomment">/// Refreshes `card_grabs` against the raw frame's touch set:
+<a href=#587 id=587 data-nosnippet>587</a>    /// slots seen for the first time get one `inside_card` probe at
+<a href=#588 id=588 data-nosnippet>588</a>    /// touch-down and stay grabbed for their whole lifetime; lifted
+<a href=#589 id=589 data-nosnippet>589</a>    /// slots drop out of both sets. Called on the *unfiltered* set -
+<a href=#590 id=590 data-nosnippet>590</a>    /// in non-live modes `filter_card_touches` drops card contacts
+<a href=#591 id=591 data-nosnippet>591</a>    /// afterwards, which is exactly what the grab feeds.
+<a href=#592 id=592 data-nosnippet>592</a>    </span><span class="kw">pub fn </span>sync_card_grabs(<span class="kw-2">&amp;mut </span><span class="self">self</span>, touches: <span class="kw-2">&amp;</span>[TouchPoint]) {
+<a href=#593 id=593 data-nosnippet>593</a>        <span class="kw">let </span>live: HashSet&lt;TouchPointSlot&gt; = touches.iter().map(|touch| touch.slot).collect();
+<a href=#594 id=594 data-nosnippet>594</a>        <span class="self">self</span>.card_grabs.retain(|slot| live.contains(slot));
+<a href=#595 id=595 data-nosnippet>595</a>        <span class="self">self</span>.card_evaluated.retain(|slot| live.contains(slot));
+<a href=#596 id=596 data-nosnippet>596</a>        <span class="kw">let </span>grabbed: Vec&lt;TouchPointSlot&gt; = touches
+<a href=#597 id=597 data-nosnippet>597</a>            .iter()
+<a href=#598 id=598 data-nosnippet>598</a>            .filter(|touch| {
+<a href=#599 id=599 data-nosnippet>599</a>                !<span class="self">self</span>.card_evaluated.contains(<span class="kw-2">&amp;</span>touch.slot) &amp;&amp; <span class="self">self</span>.inside_card(touch.pos)
+<a href=#600 id=600 data-nosnippet>600</a>            })
+<a href=#601 id=601 data-nosnippet>601</a>            .map(|touch| touch.slot)
+<a href=#602 id=602 data-nosnippet>602</a>            .collect();
+<a href=#603 id=603 data-nosnippet>603</a>        <span class="self">self</span>.card_grabs.extend(grabbed);
+<a href=#604 id=604 data-nosnippet>604</a>        <span class="self">self</span>.card_evaluated.extend(live);
 <a href=#605 id=605 data-nosnippet>605</a>    }
 <a href=#606 id=606 data-nosnippet>606</a>
-<a href=#607 id=607 data-nosnippet>607</a>    <span class="doccomment">/// Refreshes `card_grabs` against the raw frame's touch set:
-<a href=#608 id=608 data-nosnippet>608</a>    /// slots seen for the first time get one `inside_card` probe at
-<a href=#609 id=609 data-nosnippet>609</a>    /// touch-down and stay grabbed for their whole lifetime; lifted
-<a href=#610 id=610 data-nosnippet>610</a>    /// slots drop out of both sets. Called on the *unfiltered* set -
-<a href=#611 id=611 data-nosnippet>611</a>    /// in non-live modes `filter_card_touches` drops card contacts
-<a href=#612 id=612 data-nosnippet>612</a>    /// afterwards, which is exactly what the grab feeds.
-<a href=#613 id=613 data-nosnippet>613</a>    </span><span class="kw">pub fn </span>sync_card_grabs(<span class="kw-2">&amp;mut </span><span class="self">self</span>, touches: <span class="kw-2">&amp;</span>[TouchPoint]) {
-<a href=#614 id=614 data-nosnippet>614</a>        <span class="kw">let </span>live: HashSet&lt;TouchPointSlot&gt; = touches.iter().map(|touch| touch.slot).collect();
-<a href=#615 id=615 data-nosnippet>615</a>        <span class="self">self</span>.card_grabs.retain(|slot| live.contains(slot));
-<a href=#616 id=616 data-nosnippet>616</a>        <span class="self">self</span>.card_evaluated.retain(|slot| live.contains(slot));
-<a href=#617 id=617 data-nosnippet>617</a>        <span class="kw">let </span>grabbed: Vec&lt;TouchPointSlot&gt; = touches
-<a href=#618 id=618 data-nosnippet>618</a>            .iter()
-<a href=#619 id=619 data-nosnippet>619</a>            .filter(|touch| {
-<a href=#620 id=620 data-nosnippet>620</a>                !<span class="self">self</span>.card_evaluated.contains(<span class="kw-2">&amp;</span>touch.slot) &amp;&amp; <span class="self">self</span>.inside_card(touch.pos)
-<a href=#621 id=621 data-nosnippet>621</a>            })
-<a href=#622 id=622 data-nosnippet>622</a>            .map(|touch| touch.slot)
-<a href=#623 id=623 data-nosnippet>623</a>            .collect();
-<a href=#624 id=624 data-nosnippet>624</a>        <span class="self">self</span>.card_grabs.extend(grabbed);
-<a href=#625 id=625 data-nosnippet>625</a>        <span class="self">self</span>.card_evaluated.extend(live);
-<a href=#626 id=626 data-nosnippet>626</a>    }
-<a href=#627 id=627 data-nosnippet>627</a>
-<a href=#628 id=628 data-nosnippet>628</a>    <span class="doccomment">/// Drops contacts that land inside a visible card's footprint -
-<a href=#629 id=629 data-nosnippet>629</a>    /// card taps are GUI interactions, not surface figure points:
-<a href=#630 id=630 data-nosnippet>630</a>    /// they must not disturb the training stability window or draw a
-<a href=#631 id=631 data-nosnippet>631</a>    /// surface dot. No-op without calibration, canvas size or cards.
-<a href=#632 id=632 data-nosnippet>632</a>    </span><span class="kw">pub fn </span>filter_card_touches(<span class="kw-2">&amp;</span><span class="self">self</span>, touches: <span class="kw-2">&amp;mut </span>Vec&lt;TouchPoint&gt;) {
-<a href=#633 id=633 data-nosnippet>633</a>        touches.retain(|touch| !<span class="self">self</span>.is_card_contact(touch));
-<a href=#634 id=634 data-nosnippet>634</a>    }
-<a href=#635 id=635 data-nosnippet>635</a>}
-<a href=#636 id=636 data-nosnippet>636</a>
-<a href=#637 id=637 data-nosnippet>637</a><span class="doccomment">/// Whether the shared state's mode runs the detection engine on
-<a href=#638 id=638 data-nosnippet>638</a>/// frames. `Live` and `SpellTraining` both do - spell training feeds
-<a href=#639 id=639 data-nosnippet>639</a>/// its episodes from `process_inner`; only `Training` (profile
-<a href=#640 id=640 data-nosnippet>640</a>/// capture) bypasses the engine for its stability window.
-<a href=#641 id=641 data-nosnippet>641</a></span><span class="kw">pub fn </span>mode_runs_engine(state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;) -&gt; bool {
-<a href=#642 id=642 data-nosnippet>642</a>    state
-<a href=#643 id=643 data-nosnippet>643</a>        .lock()
-<a href=#644 id=644 data-nosnippet>644</a>        .map(|s| <span class="macro">matches!</span>(s.mode, GuiMode::Live | GuiMode::SpellTraining))
-<a href=#645 id=645 data-nosnippet>645</a>        .unwrap_or(<span class="bool-val">true</span>)
-<a href=#646 id=646 data-nosnippet>646</a>}
+<a href=#607 id=607 data-nosnippet>607</a>    <span class="doccomment">/// Drops contacts that land inside a visible card's footprint -
+<a href=#608 id=608 data-nosnippet>608</a>    /// card taps are GUI interactions, not surface figure points:
+<a href=#609 id=609 data-nosnippet>609</a>    /// they must not disturb the training stability window or draw a
+<a href=#610 id=610 data-nosnippet>610</a>    /// surface dot. No-op without calibration, canvas size or cards.
+<a href=#611 id=611 data-nosnippet>611</a>    </span><span class="kw">pub fn </span>filter_card_touches(<span class="kw-2">&amp;</span><span class="self">self</span>, touches: <span class="kw-2">&amp;mut </span>Vec&lt;TouchPoint&gt;) {
+<a href=#612 id=612 data-nosnippet>612</a>        touches.retain(|touch| !<span class="self">self</span>.is_card_contact(touch));
+<a href=#613 id=613 data-nosnippet>613</a>    }
+<a href=#614 id=614 data-nosnippet>614</a>}
+<a href=#615 id=615 data-nosnippet>615</a>
+<a href=#616 id=616 data-nosnippet>616</a><span class="doccomment">/// Whether the shared state's mode runs the detection engine on
+<a href=#617 id=617 data-nosnippet>617</a>/// frames. `Live` and `SpellTraining` both do - spell training feeds
+<a href=#618 id=618 data-nosnippet>618</a>/// its episodes from `process_inner`; only `Training` (profile
+<a href=#619 id=619 data-nosnippet>619</a>/// capture) bypasses the engine for its stability window.
+<a href=#620 id=620 data-nosnippet>620</a></span><span class="kw">pub fn </span>mode_runs_engine(state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;) -&gt; bool {
+<a href=#621 id=621 data-nosnippet>621</a>    state
+<a href=#622 id=622 data-nosnippet>622</a>        .lock()
+<a href=#623 id=623 data-nosnippet>623</a>        .map(|s| <span class="macro">matches!</span>(s.mode, GuiMode::Live | GuiMode::SpellTraining))
+<a href=#624 id=624 data-nosnippet>624</a>        .unwrap_or(<span class="bool-val">true</span>)
+<a href=#625 id=625 data-nosnippet>625</a>}
 </code></pre></div></section></main></body></html>
