@@ -3,6 +3,9 @@
 
 use std::collections::BTreeMap;
 use std::collections::HashSet;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::Hash;
+use std::hash::Hasher;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
@@ -13,6 +16,7 @@ use tangible_objects_runtime::ControlCommand;
 
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::RotationRad;
 use smearor_commons_geometry::Vec2;
 use tangible_objects_model::Calibration;
 use tangible_objects_model::CardFootprint;
@@ -95,7 +99,8 @@ pub struct SharedState {
     /// card footprints.
     pub canvas_size: Vec2<Pixels>,
     /// Visible card hit areas in board-layer pixels - the passthrough
-    /// tick collects them whether the input-region sync runs or not.
+    /// tick re-collects them on every region rebuild, whether the
+    /// input-region sync runs or not.
     /// Touches landing inside a card are GUI interactions and get
     /// filtered out of `touches` (a card tap must not disturb the
     /// training stability window).
@@ -250,6 +255,9 @@ pub struct SharedState {
     /// Command channel handle - the control-bar buttons issue the
     /// same `ControlCommand`s the interfaces do.
     pub command_handle: Option<EngineHandle>,
+    /// Cache for [`SharedState::hot_signature`] - refreshed by the
+    /// writer once per frame via `refresh_hot_signature`.
+    hot_signature_cache: u64,
 }
 
 /// Sends a `ControlCommand` over the runtime's command channel - the
@@ -355,6 +363,7 @@ impl SharedState {
             mode_suppressed: ContactCount::default(),
             forwarded: ContactCount::default(),
             command_handle: None,
+            hot_signature_cache: 0,
         }))
     }
 
@@ -431,11 +440,166 @@ impl SharedState {
             .any(|card| card.contains(px))
     }
 
-    /// Whether the contact is GUI-consumed: its slot was grabbed by a
-    /// card at touch-down (GTK focus-grab semantics - the whole
-    /// sequence belongs to the card even when the pointer drifts
-    /// off the moving footprint; a canvas-start touch drifting onto
-    /// a card stays a surface contact).
+    /// Quarter-millimeter buckets for the signature's position
+    /// channels - sensor jitter below ~0.25 mm is sub-pixel at
+    /// typical surface scales and must not force a repaint.
+    fn pos_bucket(pos: Vec2<Millimeters>) -> (i64, i64) {
+        ((pos.x * 4.0).round() as i64, (pos.y * 4.0).round() as i64)
+    }
+
+    /// Rotation bucket (~0.6°) - matches the 0.25 mm position grid
+    /// at typical figure radii.
+    fn rad_bucket(value: RotationRad) -> i64 {
+        (value.as_f64() * 100.0).round() as i64
+    }
+
+    /// Cached [`Self::compute_hot_signature`] - refreshed once per
+    /// frame by the writer via [`Self::refresh_hot_signature`].
+    /// The ~10 Hz card ticks and the draw timer only read the
+    /// cache, so hashing runs per published frame instead of per
+    /// reader tick (and not at all while the table is idle).
+    pub(crate) fn hot_signature(&self) -> u64 {
+        self.hot_signature_cache
+    }
+
+    /// Recomputes and caches [`Self::hot_signature`] - call after
+    /// the per-frame channels (`touches`, `unfiltered_touches`,
+    /// `tracked`, `matches`, `trajectories`, `metrics`) were
+    /// written.
+    pub(crate) fn refresh_hot_signature(&mut self) {
+        self.hot_signature_cache = self.compute_hot_signature();
+    }
+
+    /// Change-detection hash over the per-frame channels
+    /// [`crate::draw`] and the metric-driven card widgets paint.
+    /// Position channels are bucketed so resting-object jitter
+    /// stays out; the metric counters make it usable as the change
+    /// signal for meter widgets fed from [`SessionMetrics`].
+    fn compute_hot_signature(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        for touch in &self.touches {
+            touch.slot.hash(&mut hasher);
+            Self::pos_bucket(touch.pos).hash(&mut hasher);
+        }
+        for tangible in &self.tracked {
+            tangible.id.hash(&mut hasher);
+            tangible.pattern_id.hash(&mut hasher);
+            tangible.pending.hash(&mut hasher);
+            Self::pos_bucket(tangible.center).hash(&mut hasher);
+            hasher.write_i64(Self::rad_bucket(tangible.rotation_rad));
+        }
+        for pattern_match in &self.matches {
+            pattern_match.pattern_id.hash(&mut hasher);
+            pattern_match.pattern_name.hash(&mut hasher);
+            pattern_match.partial.hash(&mut hasher);
+            for index in pattern_match.all_indices() {
+                hasher.write_usize(index);
+            }
+            Self::pos_bucket(pattern_match.center).hash(&mut hasher);
+            hasher.write_i64(Self::rad_bucket(pattern_match.rotation_rad));
+        }
+        for trajectory in &self.trajectories {
+            for point in trajectory {
+                Self::pos_bucket(*point).hash(&mut hasher);
+            }
+        }
+        // Suppressed contacts move independently of `touches` -
+        // the dead-zone card's hit indicators read this set.
+        for touch in &self.unfiltered_touches {
+            touch.slot.hash(&mut hasher);
+            Self::pos_bucket(touch.pos).hash(&mut hasher);
+        }
+        // Metric counters: every published frame increments
+        // `frames`, so a stable counter set means no frame
+        // arrived and every metric-derived widget (sparkline,
+        // rate strips, sankey, match meters) is static.
+        // `fps`/`avg_fps` additionally carry the rate labels.
+        let metrics = &self.metrics;
+        metrics.frames.as_u64().hash(&mut hasher);
+        metrics.tracked_frames.as_u64().hash(&mut hasher);
+        metrics.active_frames.as_u64().hash(&mut hasher);
+        metrics.generic_frames.as_u64().hash(&mut hasher);
+        metrics.contacts.as_u32().hash(&mut hasher);
+        metrics.candidates_tested.as_u64().hash(&mut hasher);
+        metrics.tangible_count.as_u64().hash(&mut hasher);
+        metrics
+            .fps
+            .map(|rate| rate.as_f64().to_bits())
+            .hash(&mut hasher);
+        metrics
+            .avg_fps
+            .map(|rate| rate.as_f64().to_bits())
+            .hash(&mut hasher);
+        // Fold `slot_churn` order-independently - HashMap
+        // iteration order must not perturb the signature.
+        let mut churn = metrics.slot_churn.len() as u64;
+        for (slot, count) in &metrics.slot_churn {
+            let mut entry = DefaultHasher::new();
+            slot.as_u32().hash(&mut entry);
+            count.as_u32().hash(&mut entry);
+            churn ^= entry.finish();
+        }
+        churn.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Signature over the command/toggle-driven fields [`crate::draw`]
+    /// paints - compared exactly via their `Debug` rendering. Too
+    /// expensive for every tick; the draw timer checks it on a slower
+    /// cadence since these overlays tolerate a fraction-of-a-second
+    /// repaint lag.
+    pub(crate) fn cold_signature(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        format!(
+            "{:?}{:?}{:?}",
+            (
+                &self.device_error,
+                &self.message,
+                &self.calibration,
+                &self.rotation,
+                std::mem::discriminant(&self.mode),
+                &self.stable,
+                &self.stable_frames,
+                &self.training_match,
+                &self.profile_bounds_visible,
+                &self.render_mode,
+                &self.pattern_styles,
+            ),
+            (
+                &self.spells_visible,
+                &self.spell_diagnostics,
+                &self.spell_candidates,
+                &self.spells,
+                &self.spell_markers,
+                &self.last_spell.as_ref().map(|(matched, _)| matched),
+            ),
+            (
+                &self.edge_margin_visible,
+                &self.edge_margin,
+                &self.fields_visible,
+                &self.field_sets,
+                &self.grid_visible,
+                &self.positions_visible,
+                &self.ruler_visible,
+                &self.seats_visible,
+                &self.seat_sessions,
+                &self.dead_zones_visible,
+                &self.dead_zones,
+            )
+        )
+        .hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// Whether the spell-match flash is still fading - the only
+    /// time-animated scene element, so it repaints without a
+    /// signature change for its ~1.5 s fade.
+    pub(crate) fn spell_flash_active(&self) -> bool {
+        self.last_spell
+            .as_ref()
+            .is_some_and(|(_, at)| at.elapsed().as_secs_f64() < 1.6)
+    }
+
     pub(crate) fn is_card_contact(&self, touch: &TouchPoint) -> bool {
         self.card_grabs.contains(&touch.slot)
     }

@@ -11,12 +11,14 @@ use crate::CardFootprint;
 /// surface - diagnostics for touches not reaching widgets they
 /// visibly hit.
 ///
-/// Emitted by the daemon-embedded GUI's region sync (~10 Hz while
+/// Emitted by the daemon-embedded GUI's region sync whenever the
+/// region inputs change (~3 s safety re-check otherwise; only while
 /// `touch_passthrough` is on). Headless daemons and the disabled
 /// state report `applied: false` with empty data.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InputRegionDiagnostics {
-    /// Whether `set_input_region` actually ran on the last tick.
+    /// Whether a passthrough input region is currently applied to the
+    /// surface.
     pub applied: bool,
     /// Board-to-surface origin offset applied to every footprint
     /// before upload, in pixels.

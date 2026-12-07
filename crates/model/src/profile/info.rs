@@ -10,6 +10,7 @@ use crate::TangiblePattern;
 use crate::schema;
 use serde::Deserialize;
 use serde::Serialize;
+#[cfg(feature = "async-graphql")]
 use smearor_commons_geometry::Millimeters;
 
 /// Static info about a loaded figure profile for query-style responses.

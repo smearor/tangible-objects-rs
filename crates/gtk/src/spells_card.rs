@@ -178,6 +178,7 @@ pub fn create_spells_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
     let grid_tick = grid.clone();
     let visualize_tick = visualize.clone();
     let training_tick = training.clone();
+    let last_signature = Rc::new(Cell::new(0u64));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let grid = &grid_tick;
         let s = match state_tick.lock() {
@@ -195,7 +196,15 @@ pub fn create_spells_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
             training_tick.set_active(spell_training);
         }
         let enabled = s.spell_rows.iter().filter(|spell| spell.enabled).count();
-        badge_count.set_label(&format!("{enabled} / {}", s.spell_rows.len()));
+        let badge = format!("{enabled} / {}", s.spell_rows.len());
+        if badge_count.label() != badge {
+            badge_count.set_label(&badge);
+        }
+        // The finger dots read `spell_candidates` and
+        // `spell_diagnostics` - both only ever move together with
+        // the touch stream, so the hot signature covers them.
+        let signature = s.hot_signature();
+        let live_changed = signature != last_signature.replace(signature);
         let mut rows = rows_tick.borrow_mut();
         if rows
             .iter()
@@ -335,14 +344,17 @@ pub fn create_spells_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
             }
         }
         for (spell, row) in s.spell_rows.iter().zip(rows.iter()) {
-            row.owner.set_label(
-                spell
-                    .owner
-                    .as_ref()
-                    .map(|owner| owner.as_str())
-                    .unwrap_or("–"),
-            );
-            row.fingers.queue_draw();
+            let owner = spell
+                .owner
+                .as_ref()
+                .map(|owner| owner.as_str())
+                .unwrap_or("–");
+            if row.owner.label() != owner {
+                row.owner.set_label(owner);
+            }
+            if live_changed {
+                row.fingers.queue_draw();
+            }
             // `set_active` emits `toggled` too - a write inside the
             // user's ~100 ms toggle window would re-fire the command
             // echo before the original ever confirmed. Skip writes
@@ -385,7 +397,9 @@ pub fn create_spells_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
                 })
                 .map(|(matched, _)| format!("{:.0} mm", matched.score.as_f64()))
                 .unwrap_or_else(|| "–".to_string());
-            row.last.set_label(&last);
+            if row.last.label() != last {
+                row.last.set_label(&last);
+            }
             // Rows rebuild on registration changes - restore the
             // marker toggle from `s.spell_markers` (signal blocked so
             // the sync cannot echo a state write back into the set).

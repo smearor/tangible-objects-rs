@@ -307,6 +307,7 @@ pub fn evdev_thread(
                 }
                 s.background_alpha =
                     BackgroundAlpha::from_percent(runtime.background_alpha().percent());
+                s.refresh_hot_signature();
             }
             runtime.publish_snapshot(engine.touches(), engine.tracked());
             continue;
@@ -430,6 +431,7 @@ pub fn evdev_thread(
                     }
                     s.background_alpha =
                         BackgroundAlpha::from_percent(runtime.background_alpha().percent());
+                    s.refresh_hot_signature();
                 }
                 if let Some(profile) = runtime.training_tick(&frame.touches) {
                     info!(name = %profile.name, "training completed");
@@ -506,6 +508,7 @@ pub fn evdev_thread(
                 s.matches = matches;
                 s.stable_frames = stable_frames;
                 s.stable = stable_frames >= STABLE_THRESHOLD && count >= 3;
+                s.refresh_hot_signature();
             }
         }
     }

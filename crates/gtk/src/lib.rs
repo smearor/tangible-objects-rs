@@ -197,13 +197,7 @@ pub fn run_gui(
         let overlay = Overlay::new();
         overlay.set_child(Some(&drawing_area));
 
-        // Canvas redraw cadence - the evdev thread writes
-        // `SharedState` per frame; this tick repaints at ~10 Hz.
-        let da_tick = drawing_area.clone();
-        gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
-            da_tick.queue_draw();
-            ControlFlow::Continue
-        });
+
 
         // Free-floating cards on top of the surface view
         // (concepts/planned/GUI.md §3): the board stacks a transparent
@@ -576,17 +570,44 @@ pub fn run_gui(
         window.fullscreen();
         window.set_visible(visible_app);
 
-        // Redraw timer ~30fps + visibility sync (SetGuiVisible).
+        // Canvas redraw ~30fps + visibility sync (SetGuiVisible):
+        // repaint only when the painted scene actually changed (plus
+        // the spell-match flash while it fades) - an idle table must
+        // not burn a fullscreen repaint on every tick. The hot
+        // channels compare each tick; the `Debug`-formatted cold
+        // fields only every 4th (the overlay state they cover
+        // tolerates a sub-second repaint lag).
         let state_tick = state_app.clone();
         let da_tick = drawing_area.clone();
         let win_tick = window.clone();
+        let mut last_hot = 0u64;
+        let mut last_cold = 0u64;
+        let mut ticks = 0u64;
         gtk4::glib::timeout_add_local(Duration::from_millis(33), move || {
-            if let Ok(s) = state_tick.lock()
-                && win_tick.is_visible() != s.visible
-            {
-                win_tick.set_visible(s.visible);
+            ticks = ticks.wrapping_add(1);
+            let (visible, hot, cold, flash) = state_tick
+                .lock()
+                .map(|s| {
+                    (
+                        s.visible,
+                        s.hot_signature(),
+                        ticks.is_multiple_of(4).then(|| s.cold_signature()),
+                        s.spell_flash_active(),
+                    )
+                })
+                .unwrap_or_default();
+            if win_tick.is_visible() != visible {
+                win_tick.set_visible(visible);
             }
-            da_tick.queue_draw();
+            let mut changed = hot != last_hot;
+            last_hot = hot;
+            if let Some(cold) = cold {
+                changed = changed || cold != last_cold;
+                last_cold = cold;
+            }
+            if flash || changed {
+                da_tick.queue_draw();
+            }
             ControlFlow::Continue
         });
 

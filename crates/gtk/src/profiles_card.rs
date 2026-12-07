@@ -120,12 +120,18 @@ pub fn create_profiles_card(
     let state_tick = state.clone();
     let rows_tick = rows.clone();
     let grid_tick = grid.clone();
+    let last_signature = Rc::new(Cell::new(0u64));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let grid = &grid_tick;
         let s = match state_tick.lock() {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
+        // Pin dots, live positions and match meters all read
+        // per-frame data (`tracked`, `metrics.patterns`) - skip
+        // their updates while the hot signature holds still.
+        let signature = s.hot_signature();
+        let live_changed = signature != last_signature.replace(signature);
         let enabled = s.profiles.iter().filter(|profile| profile.enabled).count();
         badge_count.set_label(&format!("{enabled} / {}", s.profiles.len()));
         let mut rows = rows_tick.borrow_mut();
@@ -242,7 +248,9 @@ pub fn create_profiles_card(
             if row.name.text() != profile.name.as_str() && !row.name.has_focus() {
                 row.name.set_text(profile.name.as_str());
             }
-            row.pins.queue_draw();
+            if live_changed {
+                row.pins.queue_draw();
+            }
             // Reflect the live color (declared `color=` or a
             // `SetProfileColor` from elsewhere).
             let expected = s
@@ -285,28 +293,30 @@ pub fn create_profiles_card(
                     row.enabled.unblock_signal(&row.enabled_signal);
                 }
             }
-            let position = s
-                .tracked
-                .iter()
-                .find(|tangible| tangible.pattern_id == profile.pattern_id)
-                .map(|tangible| format!("{:.0},{:.0} mm", tangible.center.x, tangible.center.y))
-                .unwrap_or_else(|| "–".to_string());
-            row.position.set_label(&position);
-            // The meter draws `1 - avg match score` - the tooltip
-            // carries the raw counters behind it.
-            let stats = pattern_stats(&s, &profile.name);
-            row.match_meter.set_tooltip_text(Some(&fl!(
-                language_loader(),
-                "profile-match-tip",
-                exact = stats.exact,
-                partial = stats.partial,
-                pins = stats.pins,
-                score = stats
-                    .avg_score()
-                    .map(|score| format!("{score:.2}"))
-                    .unwrap_or_else(|| "–".to_string())
-            )));
-            row.match_meter.queue_draw();
+            if live_changed {
+                let position = s
+                    .tracked
+                    .iter()
+                    .find(|tangible| tangible.pattern_id == profile.pattern_id)
+                    .map(|tangible| format!("{:.0},{:.0} mm", tangible.center.x, tangible.center.y))
+                    .unwrap_or_else(|| "–".to_string());
+                row.position.set_label(&position);
+                // The meter draws `1 - avg match score` - the tooltip
+                // carries the raw counters behind it.
+                let stats = pattern_stats(&s, &profile.name);
+                row.match_meter.set_tooltip_text(Some(&fl!(
+                    language_loader(),
+                    "profile-match-tip",
+                    exact = stats.exact,
+                    partial = stats.partial,
+                    pins = stats.pins,
+                    score = stats
+                        .avg_score()
+                        .map(|score| format!("{score:.2}"))
+                        .unwrap_or_else(|| "–".to_string())
+                )));
+                row.match_meter.queue_draw();
+            }
         }
         ControlFlow::Continue
     });

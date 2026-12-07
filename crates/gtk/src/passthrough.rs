@@ -14,8 +14,12 @@ use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::ScaleFactor;
 use smearor_commons_geometry::Vec2;
 use smearor_commons_geometry::WidgetSizeExt;
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
 use std::hash::Hasher;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -30,6 +34,30 @@ use tracing::warn;
 
 use crate::shared_state::SharedState;
 
+/// Ticks between forced region rebuilds - the board signals and the
+/// state compare cannot see every rasterization input (a card's
+/// natural size can drift without an allocation change), so the
+/// region re-derives periodically as a safety net. ~3 s at the
+/// 100 ms tick.
+const FORCE_REBUILD_TICKS: u64 = 30;
+
+/// The non-board inputs `passthrough_region` rasterizes from, compared
+/// every tick - cheap `PartialEq` fields only (board-side churn arrives
+/// via the `geometry-changed`/`card-*` signals instead).
+#[derive(Debug, PartialEq)]
+struct RegionInputs {
+    /// `SetTouchPassthrough`/`--touch-passthrough` flag.
+    enabled: bool,
+    /// Registered dead zones rasterized into the region.
+    dead_zones: Vec<DeadZone>,
+    /// mm→px calibration for the dead-zone circles.
+    calibration: Option<Calibration>,
+    /// Display rotation the mm mapping applies.
+    rotation: DisplayRotation,
+    /// Board allocation extent in pixels.
+    board_size: Vec2<Pixels, i32>,
+}
+
 /// Wires the touch-passthrough input-region sync.
 ///
 /// While enabled, the surface accepts input on the board's cards and
@@ -38,15 +66,35 @@ use crate::shared_state::SharedState;
 /// elsewhere). Dead zones must stay inside the region so their
 /// contacts are swallowed by the overlay - the engine drops them at
 /// ingest, so the application below must not receive them either.
-/// The region is rebuilt on every tick: card footprints move, rotate
-/// and scale with the gestures. Called once from `run_gui` after the
-/// `FloatingBoard` exists.
+/// The rasterize + `set_input_region` path only runs when the hashed
+/// inputs change (or on the periodic safety rebuild) - an idle board
+/// must not burn a fullscreen rasterization plus Wayland round-trip
+/// every 100 ms. Called once from `run_gui` after the `FloatingBoard`
+/// exists.
 pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) {
     let board_sync = board.clone();
     let state_passthrough = state.clone();
+    // Board-side change signal: card set, visibility and geometry
+    // churn (layout, view, allocation) marks the region dirty so the
+    // tick does not poll `cards()`/`view()` every 100 ms.
+    let board_dirty = Rc::new(Cell::new(true));
+    let dirty = board_dirty.clone();
+    board.connect_geometry_changed(move |_| dirty.set(true));
+    let dirty = board_dirty.clone();
+    board.connect_card_added(move |_, _| dirty.set(true));
+    let dirty = board_dirty.clone();
+    board.connect_card_removed(move |_, _| dirty.set(true));
+    let dirty = board_dirty.clone();
+    board.connect_card_visibility_changed(move |_, _| dirty.set(true));
     let mut applied = false;
-    let mut last_region_hash = 0u64;
+    let mut applied_surface: Option<gtk4::gdk::Surface> = None;
+    let mut applied_region_hash = 0u64;
+    let mut last_inputs: Option<RegionInputs> = None;
+    let mut last_events: (BTreeMap<String, u64>, Option<Vec2<Pixels>>) = Default::default();
+    let mut diagnostics_written = false;
+    let mut ticks = 0u64;
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
+        ticks = ticks.wrapping_add(1);
         // Read the flag and the zone inputs under lock, drop it before
         // the GTK surface calls - `set_input_region` may dispatch into
         // event handlers that take `state` themselves.
@@ -64,10 +112,33 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
                     )
                 })
                 .unwrap_or_default();
-        // Card hit areas are collected every tick regardless of the
-        // flag - the device loop filters contacts that land on a card
-        // out of the touch set (a card tap must not disturb training
-        // stability or draw a surface dot).
+        let inputs = RegionInputs {
+            enabled,
+            dead_zones,
+            calibration,
+            rotation,
+            board_size: board_sync.allocated_size().with_unit::<Pixels>(),
+        };
+        let rebuild = board_dirty.replace(false)
+            || last_inputs.as_ref() != Some(&inputs)
+            || ticks.is_multiple_of(FORCE_REBUILD_TICKS);
+        if !rebuild {
+            // Cheap path: only the event-probe fields of the
+            // diagnostics can have changed - patch them in place.
+            let events = (event_counts, last_event_position);
+            if enabled && events != last_events {
+                if let Ok(mut s) = state_passthrough.lock() {
+                    s.input_region_diagnostics.event_counts = events.0.clone();
+                    s.input_region_diagnostics.last_event_position = events.1;
+                }
+                last_events = events;
+            }
+            return ControlFlow::Continue;
+        }
+        // Card hit areas refresh with the region rebuild - the device
+        // loop filters contacts that land on a card out of the touch
+        // set (a card tap must not disturb training stability or draw
+        // a surface dot).
         let footprints = card_footprints(&board_sync);
         if enabled {
             // The board must not reset the region on its next
@@ -78,40 +149,64 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
                 last_event_position,
                 ..Default::default()
             };
+            last_events = (
+                diagnostics.event_counts.clone(),
+                diagnostics.last_event_position,
+            );
             if let Some((region, origin)) =
-                passthrough_region(&board_sync, &dead_zones, calibration, rotation)
+                passthrough_region(&board_sync, &inputs.dead_zones, calibration, rotation)
             {
                 diagnostics.origin = origin;
                 diagnostics.rectangles = region.num_rectangles() as usize;
                 diagnostics.extents = region_extents(&region);
                 diagnostics.status = region.status().err().map(|e| e.to_string());
                 diagnostics.first_rectangle = first_rectangle(&region);
-                log_region_change(&region, &footprints, &mut last_region_hash);
+                let region_hash = region_hash(&region);
                 if let Some(surface) = board_sync.native().and_then(|n| n.surface()) {
-                    surface.set_input_region(Some(&region));
-                    diagnostics.applied = true;
+                    // Re-apply on content change or when the surface
+                    // instance was recreated under us - an identical
+                    // region re-uploaded every tick is a pure Wayland
+                    // round-trip.
+                    if region_hash != applied_region_hash
+                        || applied_surface.as_ref() != Some(&surface)
+                        || !applied
+                    {
+                        log_region(&region, &footprints);
+                        surface.set_input_region(Some(&region));
+                        applied_region_hash = region_hash;
+                        applied_surface = Some(surface);
+                    }
                     applied = true;
                 }
             }
+            diagnostics.applied = applied;
             diagnostics.cards = footprints.clone();
             if let Ok(mut s) = state_passthrough.lock() {
                 s.input_region_diagnostics = diagnostics;
             }
+            diagnostics_written = true;
         } else {
             if applied {
                 applied = false;
+                applied_region_hash = 0;
+                applied_surface = None;
                 board_sync.set_input_region_managed(false);
                 if let Some(surface) = board_sync.native().and_then(|n| n.surface()) {
                     surface.set_input_region(None);
                 }
             }
-            if let Ok(mut s) = state_passthrough.lock() {
-                s.input_region_diagnostics = InputRegionDiagnostics::default();
+            if diagnostics_written {
+                diagnostics_written = false;
+                if let Ok(mut s) = state_passthrough.lock() {
+                    s.input_region_diagnostics = InputRegionDiagnostics::default();
+                }
             }
+            last_events = Default::default();
         }
         if let Ok(mut s) = state_passthrough.lock() {
             s.card_footprints = footprints;
         }
+        last_inputs = Some(inputs);
         ControlFlow::Continue
     });
 }
@@ -227,14 +322,10 @@ fn first_rectangle(region: &Region) -> Option<Rect<Pixels, i32>> {
     Some(Rect::from(region.rectangle(0)))
 }
 
-/// Logs the full rectangle list whenever the unioned region changes -
-/// the MCP diagnostics only expose count/first-rect, which is not
-/// enough to tell which rectangles `set_input_region` actually got.
-/// Also probes `contains_point` at every visible card's footprint
-/// center so a corrupted union (rectangles stored but not covering
-/// their area) shows up immediately.
-fn log_region_change(region: &Region, footprints: &[CardFootprint], last_hash: &mut u64) {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+/// Content hash of the region's rectangle list - the change signal
+/// gating `set_input_region` re-uploads.
+fn region_hash(region: &Region) -> u64 {
+    let mut hasher = DefaultHasher::new();
     for index in 0..region.num_rectangles() {
         let rect = region.rectangle(index);
         rect.x().hash(&mut hasher);
@@ -242,11 +333,16 @@ fn log_region_change(region: &Region, footprints: &[CardFootprint], last_hash: &
         rect.width().hash(&mut hasher);
         rect.height().hash(&mut hasher);
     }
-    let hash = hasher.finish();
-    if hash == *last_hash {
-        return;
-    }
-    *last_hash = hash;
+    hasher.finish()
+}
+
+/// Logs the full rectangle list on every applied change - the MCP
+/// diagnostics only expose count/first-rect, which is not enough to
+/// tell which rectangles `set_input_region` actually got. Also probes
+/// `contains_point` at every visible card's footprint center so a
+/// corrupted union (rectangles stored but not covering their area)
+/// shows up immediately.
+fn log_region(region: &Region, footprints: &[CardFootprint]) {
     let rectangles = (0..region.num_rectangles())
         .map(|index| {
             let rect = region.rectangle(index);

@@ -159,8 +159,9 @@ pub fn spawn_dead_zone_rings(
     let board_tick = board.clone();
     let state_tick = state.clone();
     let rings: Rc<RefCell<HashMap<String, RingGeometry>>> = Rc::new(RefCell::new(HashMap::new()));
+    let last_signature = Rc::new(Cell::new(0u64));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
-        let (zones, master, calibration, canvas, rotation) = {
+        let (zones, master, calibration, canvas, rotation, signature) = {
             let Ok(s) = state_tick.lock() else {
                 return ControlFlow::Continue;
             };
@@ -170,8 +171,12 @@ pub fn spawn_dead_zone_rings(
                 s.calibration,
                 s.canvas_size,
                 s.rotation,
+                s.hot_signature(),
             )
         };
+        // The ring faces' hit indicators read the live touch
+        // state - repaint only while the hot signature moves.
+        let live_changed = signature != last_signature.replace(signature);
         let mut rings = rings.borrow_mut();
         let mut wanted = visibility.wanted.borrow_mut();
         let mut hidden = visibility.hidden.borrow_mut();
@@ -289,8 +294,10 @@ pub fn spawn_dead_zone_rings(
                 }
                 ring.was_visible = board_tick.is_card_visible(&card.id()).unwrap_or(false);
                 // The hit indicator reads the live touch state -
-                // repaint every tick.
-                ring.face.queue_draw();
+                // repaint only while it moves.
+                if live_changed {
+                    ring.face.queue_draw();
+                }
             }
         }
         ControlFlow::Continue

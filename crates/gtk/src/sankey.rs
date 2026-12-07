@@ -347,7 +347,12 @@ pub(crate) fn sankey_area() -> (DrawingArea, Rc<RefCell<Flows>>) {
 pub(crate) fn feed_sankey(s: &SharedState, flows: &Rc<RefCell<Flows>>, area: &DrawingArea) {
     let mut flows = flows.borrow_mut();
     flows.update(&Flows::from_state(s));
-    area.set_visible(flows.active());
+    let active = flows.active();
+    area.set_visible(active);
     drop(flows);
-    area.queue_draw();
+    // Dead flows draw nothing - the decaying animation repaints
+    // only while at least one flow is alive.
+    if active {
+        area.queue_draw();
+    }
 }

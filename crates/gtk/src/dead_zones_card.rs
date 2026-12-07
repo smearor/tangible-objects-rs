@@ -191,12 +191,19 @@ pub fn create_dead_zones_card(
     let add_btn_tick = add_btn.clone();
     let empty_label = fl!(language_loader(), "dead-zones-empty");
     let empty_shown = Rc::new(Cell::new(false));
+    let last_signature = Rc::new(Cell::new(0u64));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
         add_btn_tick.set_sensitive(s.single_touch().is_some());
+        // Hit stats and the suppressed-contact indicators read
+        // per-frame data (`metrics.dead_zones`,
+        // `unfiltered_touches`) - skip them while the hot
+        // signature holds still.
+        let signature = s.hot_signature();
+        let live_changed = signature != last_signature.replace(signature);
         let mut rows = rows_tick.borrow_mut();
         let names: Vec<&DeadZoneName> = s.dead_zones.iter().map(|zone| &zone.name).collect();
         let stale = rows.len() != names.len()
@@ -433,91 +440,93 @@ pub fn create_dead_zones_card(
                     row.radius.unblock_signal(&row.radius_signal);
                 }
             }
-            // Stats cells: the meter redraws from live state, the
-            // Ø/max labels carry one decimal; the shared tooltip
-            // holds the counters, the silence age and the
-            // alternating-ghost hint.
-            match s.metrics.dead_zones.get(&zone.name) {
-                Some(metric) => {
-                    let mean = metric
-                        .mean_offset()
-                        .map(|offset| format!("{:.1}", offset.as_f64()))
-                        .unwrap_or_else(|| "–".to_string());
-                    row.stats_mean.set_label(&mean);
-                    row.stats_max
-                        .set_label(&format!("{:.1}", metric.max_offset.as_f64()));
-                    let silence = s.metrics.frames.as_u64().saturating_sub(
-                        metric
-                            .last_hit_frame
-                            .map(|frame| frame.as_u64())
-                            .unwrap_or(0),
-                    );
-                    let mut tip = fl!(
-                        language_loader(),
-                        "dead-zone-stats-tip",
-                        hits = (metric.contacts.as_u32() as i64),
-                        suppressed = (metric.suppressed.as_u32() as i64),
-                        mean = mean.clone(),
-                        max = format!("{:.1}", metric.max_offset.as_f64()),
-                        first = metric
-                            .first_hit_frame
-                            .map(|frame| frame.as_u64() as i64)
-                            .unwrap_or(0),
-                        silence = (silence as i64),
-                        transitions = (metric.transitions.as_u32() as i64),
-                        ids = (metric.id_churn.as_u32() as i64),
-                        tracked = (metric.hits_while_tracked.as_u64() as i64)
-                    );
-                    if let Some(partner) = alternating_partner(&s, zone) {
-                        tip.push('\n');
-                        tip.push_str(&fl!(
+            if live_changed {
+                // Stats cells: the meter redraws from live state, the
+                // Ø/max labels carry one decimal; the shared tooltip
+                // holds the counters, the silence age and the
+                // alternating-ghost hint.
+                match s.metrics.dead_zones.get(&zone.name) {
+                    Some(metric) => {
+                        let mean = metric
+                            .mean_offset()
+                            .map(|offset| format!("{:.1}", offset.as_f64()))
+                            .unwrap_or_else(|| "–".to_string());
+                        row.stats_mean.set_label(&mean);
+                        row.stats_max
+                            .set_label(&format!("{:.1}", metric.max_offset.as_f64()));
+                        let silence = s.metrics.frames.as_u64().saturating_sub(
+                            metric
+                                .last_hit_frame
+                                .map(|frame| frame.as_u64())
+                                .unwrap_or(0),
+                        );
+                        let mut tip = fl!(
                             language_loader(),
-                            "dead-zone-alternates",
-                            zone = partner.as_str()
-                        ));
+                            "dead-zone-stats-tip",
+                            hits = (metric.contacts.as_u32() as i64),
+                            suppressed = (metric.suppressed.as_u32() as i64),
+                            mean = mean.clone(),
+                            max = format!("{:.1}", metric.max_offset.as_f64()),
+                            first = metric
+                                .first_hit_frame
+                                .map(|frame| frame.as_u64() as i64)
+                                .unwrap_or(0),
+                            silence = (silence as i64),
+                            transitions = (metric.transitions.as_u32() as i64),
+                            ids = (metric.id_churn.as_u32() as i64),
+                            tracked = (metric.hits_while_tracked.as_u64() as i64)
+                        );
+                        if let Some(partner) = alternating_partner(&s, zone) {
+                            tip.push('\n');
+                            tip.push_str(&fl!(
+                                language_loader(),
+                                "dead-zone-alternates",
+                                zone = partner.as_str()
+                            ));
+                        }
+                        row.stats_rate.set_tooltip_text(Some(&tip));
+                        row.stats_mean.set_tooltip_text(Some(&tip));
+                        row.stats_max.set_tooltip_text(Some(&tip));
                     }
-                    row.stats_rate.set_tooltip_text(Some(&tip));
-                    row.stats_mean.set_tooltip_text(Some(&tip));
-                    row.stats_max.set_tooltip_text(Some(&tip));
+                    None => {
+                        row.stats_mean.set_label("–");
+                        row.stats_max.set_label("–");
+                        row.stats_rate.set_tooltip_text(None);
+                        row.stats_mean.set_tooltip_text(None);
+                        row.stats_max.set_tooltip_text(None);
+                    }
                 }
-                None => {
-                    row.stats_mean.set_label("–");
-                    row.stats_max.set_label("–");
-                    row.stats_rate.set_tooltip_text(None);
-                    row.stats_mean.set_tooltip_text(None);
-                    row.stats_max.set_tooltip_text(None);
+                row.stats_rate.queue_draw();
+                // Disabled zones filter nothing - a contact inside one
+                // is a normal touch, not a suppressed-zone hit.
+                let hits: Vec<_> = if zone.enabled {
+                    s.unfiltered_touches
+                        .iter()
+                        .filter(|t| zone.contains(&t.pos))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let hit_active = !hits.is_empty();
+                if row.hit_active.get() != hit_active {
+                    row.hit_active.set(hit_active);
+                    row.hit_dot.queue_draw();
                 }
+                row.slot.set_label(
+                    &hits
+                        .iter()
+                        .map(|t| t.slot.as_u32().to_string())
+                        .collect::<Vec<_>>()
+                        .join(","),
+                );
+                row.id.set_label(
+                    &hits
+                        .iter()
+                        .map(|t| t.tracking_id.as_i32().to_string())
+                        .collect::<Vec<_>>()
+                        .join(","),
+                );
             }
-            row.stats_rate.queue_draw();
-            // Disabled zones filter nothing - a contact inside one
-            // is a normal touch, not a suppressed-zone hit.
-            let hits: Vec<_> = if zone.enabled {
-                s.unfiltered_touches
-                    .iter()
-                    .filter(|t| zone.contains(&t.pos))
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            let hit_active = !hits.is_empty();
-            if row.hit_active.get() != hit_active {
-                row.hit_active.set(hit_active);
-                row.hit_dot.queue_draw();
-            }
-            row.slot.set_label(
-                &hits
-                    .iter()
-                    .map(|t| t.slot.as_u32().to_string())
-                    .collect::<Vec<_>>()
-                    .join(","),
-            );
-            row.id.set_label(
-                &hits
-                    .iter()
-                    .map(|t| t.tracking_id.as_i32().to_string())
-                    .collect::<Vec<_>>()
-                    .join(","),
-            );
             // Toggle sync: skip writes while a user flip waits for
             // engine confirmation (~500 ms); a sync write inside the
             // toggle window would re-fire the `toggled` echo before
