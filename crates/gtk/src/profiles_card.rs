@@ -4,6 +4,7 @@
 
 use std::cell::Cell;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -121,7 +122,7 @@ pub fn create_profiles_card(
     let rows_tick = rows.clone();
     let grid_tick = grid.clone();
     let last_signature = Rc::new(Cell::new(0u64));
-    let last_frames = Rc::new(Cell::new(0u64));
+    let mut last_stats: HashMap<PatternId, PatternStats> = HashMap::new();
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let grid = &grid_tick;
         let s = match state_tick.lock() {
@@ -129,11 +130,12 @@ pub fn create_profiles_card(
             Err(_) => return ControlFlow::Continue,
         };
         // Pin dots and live positions read `tracked`/`matches`
-        // (hot signature), match meters read `metrics.patterns`
-        // (frame counter) - update only while either moves.
+        // (hot signature) - repaint only while it moves. The match
+        // meters compare their drawn stats instead of the frame
+        // counter: frames can stream without ever scoring a match
+        // (a suppressed ghost contact does exactly that).
         let signature = s.hot_signature();
-        let live_changed = signature != last_signature.replace(signature)
-            || s.frames_moved(last_frames.replace(s.metrics.frames.as_u64()));
+        let signature_changed = signature != last_signature.replace(signature);
         let enabled = s.profiles.iter().filter(|profile| profile.enabled).count();
         badge_count.set_label(&format!("{enabled} / {}", s.profiles.len()));
         let mut rows = rows_tick.borrow_mut();
@@ -250,7 +252,7 @@ pub fn create_profiles_card(
             if row.name.text() != profile.name.as_str() && !row.name.has_focus() {
                 row.name.set_text(profile.name.as_str());
             }
-            if live_changed {
+            if signature_changed {
                 row.pins.queue_draw();
             }
             // Reflect the live color (declared `color=` or a
@@ -295,7 +297,7 @@ pub fn create_profiles_card(
                     row.enabled.unblock_signal(&row.enabled_signal);
                 }
             }
-            if live_changed {
+            if signature_changed {
                 let position = s
                     .tracked
                     .iter()
@@ -303,9 +305,12 @@ pub fn create_profiles_card(
                     .map(|tangible| format!("{:.0},{:.0} mm", tangible.center.x, tangible.center.y))
                     .unwrap_or_else(|| "–".to_string());
                 row.position.set_label(&position);
-                // The meter draws `1 - avg match score` - the tooltip
-                // carries the raw counters behind it.
-                let stats = pattern_stats(&s, &profile.name);
+            }
+            // The meter draws `1 - avg match score` - the tooltip
+            // carries the raw counters behind it.
+            let stats = pattern_stats(&s, &profile.name);
+            if last_stats.get(&profile.pattern_id) != Some(&stats) {
+                last_stats.insert(profile.pattern_id, stats.clone());
                 row.match_meter.set_tooltip_text(Some(&fl!(
                     language_loader(),
                     "profile-match-tip",
@@ -375,7 +380,7 @@ pub fn create_profiles_card(
 /// Summed per-pattern match counters - the exact-name entry plus the
 /// "(partial)"-suffixed entry partial matches file under
 /// (`TangiblePattern::build_match` formats `"{name} (partial)"`).
-#[derive(Default)]
+#[derive(Debug, Default, Clone, PartialEq)]
 struct PatternStats {
     /// Exact-match frames.
     exact: u64,

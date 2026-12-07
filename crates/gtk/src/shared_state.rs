@@ -52,6 +52,7 @@ use tangible_objects_runtime::EngineHandle;
 use crate::BackgroundAlpha;
 use crate::GuiOptions;
 use crate::calibration_source::CalibrationSource;
+use crate::evdev_thread::STABLE_THRESHOLD;
 use crate::field_set_row::FieldSetRow;
 use crate::gui_mode::GuiMode;
 use crate::pattern_style::PatternStyle;
@@ -724,7 +725,12 @@ impl SharedState {
                 &self.rotation,
                 std::mem::discriminant(&self.mode),
                 &self.stable,
-                &self.stable_frames,
+                // The status text only ever shows the counter while
+                // it ramps toward the threshold - capped here so the
+                // unbounded per-frame increment of a resting contact
+                // set cannot flip the cold signature into a fullscreen
+                // repaint every check.
+                &self.stable_frames.min(STABLE_THRESHOLD),
                 &self.training_match,
                 &self.profile_bounds_visible,
                 &self.render_mode,
