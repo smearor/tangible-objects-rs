@@ -152,101 +152,129 @@
 <a href=#152 id=152 data-nosnippet>152</a>        |<span class="kw">_</span>, margin| ControlCommand::SetEdgeMargin(margin),
 <a href=#153 id=153 data-nosnippet>153</a>    );
 <a href=#154 id=154 data-nosnippet>154</a>
-<a href=#155 id=155 data-nosnippet>155</a>    <span class="comment">// GUI-local display toggle (GUI.md §5: no control command needed).
-<a href=#156 id=156 data-nosnippet>156</a>    </span><span class="kw">let </span>bounds_toggle = ToggleButton::with_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"toggle-profile-bounds"</span>));
-<a href=#157 id=157 data-nosnippet>157</a>    <span class="kw">let </span>bounds_toggle_sync = bounds_toggle.clone();
-<a href=#158 id=158 data-nosnippet>158</a>    bounds_toggle.set_active(
-<a href=#159 id=159 data-nosnippet>159</a>        state
-<a href=#160 id=160 data-nosnippet>160</a>            .lock()
-<a href=#161 id=161 data-nosnippet>161</a>            .map(|s| s.profile_bounds_visible)
-<a href=#162 id=162 data-nosnippet>162</a>            .unwrap_or_default(),
-<a href=#163 id=163 data-nosnippet>163</a>    );
-<a href=#164 id=164 data-nosnippet>164</a>    <span class="kw">let </span>state_bounds = state.clone();
-<a href=#165 id=165 data-nosnippet>165</a>    bounds_toggle.connect_toggled(<span class="kw">move </span>|button| {
-<a href=#166 id=166 data-nosnippet>166</a>        <span class="kw">if let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state_bounds.try_lock() {
-<a href=#167 id=167 data-nosnippet>167</a>            s.profile_bounds_visible = button.is_active();
-<a href=#168 id=168 data-nosnippet>168</a>        }
-<a href=#169 id=169 data-nosnippet>169</a>    });
-<a href=#170 id=170 data-nosnippet>170</a>
-<a href=#171 id=171 data-nosnippet>171</a>    <span class="kw">let </span>state_sync = state.clone();
-<a href=#172 id=172 data-nosnippet>172</a>    gtk4::glib::timeout_add_local(Duration::from_millis(<span class="number">100</span>), <span class="kw">move </span>|| {
-<a href=#173 id=173 data-nosnippet>173</a>        <span class="comment">// Read under lock, drop the guard BEFORE `Row::sync` -
-<a href=#174 id=174 data-nosnippet>174</a>        // `set_active` re-fires `connect_toggled`, whose command
-<a href=#175 id=175 data-nosnippet>175</a>        // build locks `state` again (non-recursive mutex
-<a href=#176 id=176 data-nosnippet>176</a>        // self-deadlock, seen in production).
-<a href=#177 id=177 data-nosnippet>177</a>        </span><span class="kw">let </span><span class="prelude-val">Ok</span>(s) = state_sync.lock() <span class="kw">else </span>{
-<a href=#178 id=178 data-nosnippet>178</a>            <span class="kw">return </span>ControlFlow::Continue;
-<a href=#179 id=179 data-nosnippet>179</a>        };
-<a href=#180 id=180 data-nosnippet>180</a>        <span class="kw">let </span>mode = s.completion.mode;
-<a href=#181 id=181 data-nosnippet>181</a>        <span class="kw">let </span>missing = s.completion.max_missing;
-<a href=#182 id=182 data-nosnippet>182</a>        <span class="kw">let </span>radius = s.completion.radius_factor;
-<a href=#183 id=183 data-nosnippet>183</a>        <span class="kw">let </span>stability_frames = s.filter_stability;
-<a href=#184 id=184 data-nosnippet>184</a>        <span class="kw">let </span>legacy_mode = s.legacy_mode;
-<a href=#185 id=185 data-nosnippet>185</a>        <span class="kw">let </span>margin = s.edge_margin;
-<a href=#186 id=186 data-nosnippet>186</a>        <span class="kw">let </span>bounds = s.profile_bounds_visible;
-<a href=#187 id=187 data-nosnippet>187</a>        drop(s);
-<a href=#188 id=188 data-nosnippet>188</a>        completion_mode.sync(mode);
-<a href=#189 id=189 data-nosnippet>189</a>        completion_missing.sync(missing);
-<a href=#190 id=190 data-nosnippet>190</a>        completion_radius.sync(radius);
-<a href=#191 id=191 data-nosnippet>191</a>        stability.sync(stability_frames);
-<a href=#192 id=192 data-nosnippet>192</a>        legacy.sync(legacy_mode);
-<a href=#193 id=193 data-nosnippet>193</a>        edge.sync(margin);
-<a href=#194 id=194 data-nosnippet>194</a>        <span class="kw">if </span>bounds != bounds_toggle_sync.is_active() {
-<a href=#195 id=195 data-nosnippet>195</a>            bounds_toggle_sync.set_active(bounds);
-<a href=#196 id=196 data-nosnippet>196</a>        }
-<a href=#197 id=197 data-nosnippet>197</a>        ControlFlow::Continue
-<a href=#198 id=198 data-nosnippet>198</a>    });
-<a href=#199 id=199 data-nosnippet>199</a>
-<a href=#200 id=200 data-nosnippet>200</a>    <span class="kw">let </span>body = GtkBox::new(Orientation::Vertical, <span class="number">6</span>);
-<a href=#201 id=201 data-nosnippet>201</a>    body.append(<span class="kw-2">&amp;</span>grid);
-<a href=#202 id=202 data-nosnippet>202</a>    body.append(<span class="kw-2">&amp;</span>Separator::new(Orientation::Horizontal));
-<a href=#203 id=203 data-nosnippet>203</a>    body.append(<span class="kw-2">&amp;</span>bounds_toggle);
-<a href=#204 id=204 data-nosnippet>204</a>    body
-<a href=#205 id=205 data-nosnippet>205</a>}
-<a href=#206 id=206 data-nosnippet>206</a>
-<a href=#207 id=207 data-nosnippet>207</a><span class="doccomment">/// Builds a `name | button-group` row: one checked at a time, clicks
-<a href=#208 id=208 data-nosnippet>208</a>/// send the `ControlCommand` the closure builds.
-<a href=#209 id=209 data-nosnippet>209</a></span><span class="kw">fn </span>add_row&lt;T: Copy + PartialEq + <span class="lifetime">'static</span>&gt;(
-<a href=#210 id=210 data-nosnippet>210</a>    grid: <span class="kw-2">&amp;</span>Grid,
-<a href=#211 id=211 data-nosnippet>211</a>    row: i32,
-<a href=#212 id=212 data-nosnippet>212</a>    state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;,
-<a href=#213 id=213 data-nosnippet>213</a>    name: <span class="kw-2">&amp;</span>str,
-<a href=#214 id=214 data-nosnippet>214</a>    values: <span class="kw-2">&amp;</span>[(T, String)],
-<a href=#215 id=215 data-nosnippet>215</a>    command: <span class="kw">impl </span>Fn(<span class="kw-2">&amp;</span>SharedState, T) -&gt; ControlCommand + <span class="lifetime">'static</span>,
-<a href=#216 id=216 data-nosnippet>216</a>) -&gt; Row&lt;T&gt; {
-<a href=#217 id=217 data-nosnippet>217</a>    <span class="kw">let </span>command = std::rc::Rc::new(command);
-<a href=#218 id=218 data-nosnippet>218</a>    <span class="kw">let </span>name_label = Label::new(<span class="prelude-val">Some</span>(name));
-<a href=#219 id=219 data-nosnippet>219</a>    name_label.set_halign(Align::Start);
-<a href=#220 id=220 data-nosnippet>220</a>    name_label.set_opacity(<span class="number">0.6</span>);
-<a href=#221 id=221 data-nosnippet>221</a>    grid.attach(<span class="kw-2">&amp;</span>name_label, <span class="number">0</span>, row, <span class="number">1</span>, <span class="number">1</span>);
-<a href=#222 id=222 data-nosnippet>222</a>
-<a href=#223 id=223 data-nosnippet>223</a>    <span class="kw">let </span>button_box = GtkBox::new(Orientation::Horizontal, <span class="number">0</span>);
-<a href=#224 id=224 data-nosnippet>224</a>    button_box.add_css_class(<span class="string">"linked"</span>);
-<a href=#225 id=225 data-nosnippet>225</a>    grid.attach(<span class="kw-2">&amp;</span>button_box, <span class="number">1</span>, row, <span class="number">1</span>, <span class="number">1</span>);
-<a href=#226 id=226 data-nosnippet>226</a>
-<a href=#227 id=227 data-nosnippet>227</a>    <span class="kw">let </span><span class="kw-2">mut </span>group: <span class="prelude-ty">Option</span>&lt;ToggleButton&gt; = <span class="prelude-val">None</span>;
-<a href=#228 id=228 data-nosnippet>228</a>    <span class="kw">let </span><span class="kw-2">mut </span>buttons: Vec&lt;(ToggleButton, T)&gt; = Vec::new();
-<a href=#229 id=229 data-nosnippet>229</a>    <span class="kw">for </span><span class="kw-2">&amp;</span>(value, <span class="kw-2">ref </span>label) <span class="kw">in </span>values {
-<a href=#230 id=230 data-nosnippet>230</a>        <span class="kw">let </span>button = ToggleButton::with_label(label);
-<a href=#231 id=231 data-nosnippet>231</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(leader) = <span class="kw-2">&amp;</span>group {
-<a href=#232 id=232 data-nosnippet>232</a>            button.set_group(<span class="prelude-val">Some</span>(leader));
-<a href=#233 id=233 data-nosnippet>233</a>        } <span class="kw">else </span>{
-<a href=#234 id=234 data-nosnippet>234</a>            group = <span class="prelude-val">Some</span>(button.clone());
-<a href=#235 id=235 data-nosnippet>235</a>        }
-<a href=#236 id=236 data-nosnippet>236</a>        <span class="kw">let </span>state_click = state.clone();
-<a href=#237 id=237 data-nosnippet>237</a>        <span class="kw">let </span>command = command.clone();
-<a href=#238 id=238 data-nosnippet>238</a>        button.connect_toggled(<span class="kw">move </span>|b| {
-<a href=#239 id=239 data-nosnippet>239</a>            <span class="kw">if </span>b.is_active() {
-<a href=#240 id=240 data-nosnippet>240</a>                send_command_built(<span class="kw-2">&amp;</span>state_click, |s| command(s, value));
-<a href=#241 id=241 data-nosnippet>241</a>            }
-<a href=#242 id=242 data-nosnippet>242</a>        });
-<a href=#243 id=243 data-nosnippet>243</a>        button_box.append(<span class="kw-2">&amp;</span>button);
-<a href=#244 id=244 data-nosnippet>244</a>        buttons.push((button, value));
-<a href=#245 id=245 data-nosnippet>245</a>    }
-<a href=#246 id=246 data-nosnippet>246</a>
-<a href=#247 id=247 data-nosnippet>247</a>    Row {
-<a href=#248 id=248 data-nosnippet>248</a>        buttons,
-<a href=#249 id=249 data-nosnippet>249</a>        applied: <span class="prelude-val">None</span>,
-<a href=#250 id=250 data-nosnippet>250</a>    }
-<a href=#251 id=251 data-nosnippet>251</a>}
+<a href=#155 id=155 data-nosnippet>155</a>    <span class="comment">// Overlay repaint hysteresis - GUI-local like the bounds toggle:
+<a href=#156 id=156 data-nosnippet>156</a>    // a contact must travel this far from its last emitted position
+<a href=#157 id=157 data-nosnippet>157</a>    // before the signature sees the move.
+<a href=#158 id=158 data-nosnippet>158</a>    </span><span class="kw">let </span>hysteresis_label = Label::new(<span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"param-signature-hysteresis"</span>)));
+<a href=#159 id=159 data-nosnippet>159</a>    hysteresis_label.set_halign(Align::Start);
+<a href=#160 id=160 data-nosnippet>160</a>    hysteresis_label.set_opacity(<span class="number">0.6</span>);
+<a href=#161 id=161 data-nosnippet>161</a>    grid.attach(<span class="kw-2">&amp;</span>hysteresis_label, <span class="number">0</span>, <span class="number">6</span>, <span class="number">1</span>, <span class="number">1</span>);
+<a href=#162 id=162 data-nosnippet>162</a>    <span class="kw">let </span>hysteresis = gtk4::SpinButton::with_range(<span class="number">0.0</span>, <span class="number">10.0</span>, <span class="number">0.5</span>);
+<a href=#163 id=163 data-nosnippet>163</a>    hysteresis.set_digits(<span class="number">1</span>);
+<a href=#164 id=164 data-nosnippet>164</a>    hysteresis.set_value(
+<a href=#165 id=165 data-nosnippet>165</a>        state
+<a href=#166 id=166 data-nosnippet>166</a>            .lock()
+<a href=#167 id=167 data-nosnippet>167</a>            .map(|s| s.signature_hysteresis.as_f64())
+<a href=#168 id=168 data-nosnippet>168</a>            .unwrap_or_default(),
+<a href=#169 id=169 data-nosnippet>169</a>    );
+<a href=#170 id=170 data-nosnippet>170</a>    <span class="kw">let </span>state_hysteresis = state.clone();
+<a href=#171 id=171 data-nosnippet>171</a>    hysteresis.connect_value_changed(<span class="kw">move </span>|spin| {
+<a href=#172 id=172 data-nosnippet>172</a>        <span class="kw">if let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state_hysteresis.try_lock() {
+<a href=#173 id=173 data-nosnippet>173</a>            s.signature_hysteresis = Millimeters::new(spin.value());
+<a href=#174 id=174 data-nosnippet>174</a>        }
+<a href=#175 id=175 data-nosnippet>175</a>    });
+<a href=#176 id=176 data-nosnippet>176</a>    <span class="kw">let </span>hysteresis_sync = hysteresis.clone();
+<a href=#177 id=177 data-nosnippet>177</a>    grid.attach(<span class="kw-2">&amp;</span>hysteresis, <span class="number">1</span>, <span class="number">6</span>, <span class="number">1</span>, <span class="number">1</span>);
+<a href=#178 id=178 data-nosnippet>178</a>
+<a href=#179 id=179 data-nosnippet>179</a>    <span class="comment">// GUI-local display toggle (GUI.md §5: no control command needed).
+<a href=#180 id=180 data-nosnippet>180</a>    </span><span class="kw">let </span>bounds_toggle = ToggleButton::with_label(<span class="kw-2">&amp;</span><span class="macro">fl!</span>(language_loader(), <span class="string">"toggle-profile-bounds"</span>));
+<a href=#181 id=181 data-nosnippet>181</a>    <span class="kw">let </span>bounds_toggle_sync = bounds_toggle.clone();
+<a href=#182 id=182 data-nosnippet>182</a>    bounds_toggle.set_active(
+<a href=#183 id=183 data-nosnippet>183</a>        state
+<a href=#184 id=184 data-nosnippet>184</a>            .lock()
+<a href=#185 id=185 data-nosnippet>185</a>            .map(|s| s.profile_bounds_visible)
+<a href=#186 id=186 data-nosnippet>186</a>            .unwrap_or_default(),
+<a href=#187 id=187 data-nosnippet>187</a>    );
+<a href=#188 id=188 data-nosnippet>188</a>    <span class="kw">let </span>state_bounds = state.clone();
+<a href=#189 id=189 data-nosnippet>189</a>    bounds_toggle.connect_toggled(<span class="kw">move </span>|button| {
+<a href=#190 id=190 data-nosnippet>190</a>        <span class="kw">if let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state_bounds.try_lock() {
+<a href=#191 id=191 data-nosnippet>191</a>            s.profile_bounds_visible = button.is_active();
+<a href=#192 id=192 data-nosnippet>192</a>        }
+<a href=#193 id=193 data-nosnippet>193</a>    });
+<a href=#194 id=194 data-nosnippet>194</a>
+<a href=#195 id=195 data-nosnippet>195</a>    <span class="kw">let </span>state_sync = state.clone();
+<a href=#196 id=196 data-nosnippet>196</a>    gtk4::glib::timeout_add_local(Duration::from_millis(<span class="number">100</span>), <span class="kw">move </span>|| {
+<a href=#197 id=197 data-nosnippet>197</a>        <span class="comment">// Read under lock, drop the guard BEFORE `Row::sync` -
+<a href=#198 id=198 data-nosnippet>198</a>        // `set_active` re-fires `connect_toggled`, whose command
+<a href=#199 id=199 data-nosnippet>199</a>        // build locks `state` again (non-recursive mutex
+<a href=#200 id=200 data-nosnippet>200</a>        // self-deadlock, seen in production).
+<a href=#201 id=201 data-nosnippet>201</a>        </span><span class="kw">let </span><span class="prelude-val">Ok</span>(s) = state_sync.lock() <span class="kw">else </span>{
+<a href=#202 id=202 data-nosnippet>202</a>            <span class="kw">return </span>ControlFlow::Continue;
+<a href=#203 id=203 data-nosnippet>203</a>        };
+<a href=#204 id=204 data-nosnippet>204</a>        <span class="kw">let </span>mode = s.completion.mode;
+<a href=#205 id=205 data-nosnippet>205</a>        <span class="kw">let </span>missing = s.completion.max_missing;
+<a href=#206 id=206 data-nosnippet>206</a>        <span class="kw">let </span>radius = s.completion.radius_factor;
+<a href=#207 id=207 data-nosnippet>207</a>        <span class="kw">let </span>stability_frames = s.filter_stability;
+<a href=#208 id=208 data-nosnippet>208</a>        <span class="kw">let </span>legacy_mode = s.legacy_mode;
+<a href=#209 id=209 data-nosnippet>209</a>        <span class="kw">let </span>margin = s.edge_margin;
+<a href=#210 id=210 data-nosnippet>210</a>        <span class="kw">let </span>bounds = s.profile_bounds_visible;
+<a href=#211 id=211 data-nosnippet>211</a>        <span class="kw">let </span>signature_hysteresis = s.signature_hysteresis.as_f64();
+<a href=#212 id=212 data-nosnippet>212</a>        drop(s);
+<a href=#213 id=213 data-nosnippet>213</a>        completion_mode.sync(mode);
+<a href=#214 id=214 data-nosnippet>214</a>        completion_missing.sync(missing);
+<a href=#215 id=215 data-nosnippet>215</a>        completion_radius.sync(radius);
+<a href=#216 id=216 data-nosnippet>216</a>        stability.sync(stability_frames);
+<a href=#217 id=217 data-nosnippet>217</a>        legacy.sync(legacy_mode);
+<a href=#218 id=218 data-nosnippet>218</a>        edge.sync(margin);
+<a href=#219 id=219 data-nosnippet>219</a>        <span class="kw">if </span>!hysteresis_sync.has_focus() &amp;&amp; hysteresis_sync.value() != signature_hysteresis {
+<a href=#220 id=220 data-nosnippet>220</a>            hysteresis_sync.set_value(signature_hysteresis);
+<a href=#221 id=221 data-nosnippet>221</a>        }
+<a href=#222 id=222 data-nosnippet>222</a>        <span class="kw">if </span>bounds != bounds_toggle_sync.is_active() {
+<a href=#223 id=223 data-nosnippet>223</a>            bounds_toggle_sync.set_active(bounds);
+<a href=#224 id=224 data-nosnippet>224</a>        }
+<a href=#225 id=225 data-nosnippet>225</a>        ControlFlow::Continue
+<a href=#226 id=226 data-nosnippet>226</a>    });
+<a href=#227 id=227 data-nosnippet>227</a>
+<a href=#228 id=228 data-nosnippet>228</a>    <span class="kw">let </span>body = GtkBox::new(Orientation::Vertical, <span class="number">6</span>);
+<a href=#229 id=229 data-nosnippet>229</a>    body.append(<span class="kw-2">&amp;</span>grid);
+<a href=#230 id=230 data-nosnippet>230</a>    body.append(<span class="kw-2">&amp;</span>Separator::new(Orientation::Horizontal));
+<a href=#231 id=231 data-nosnippet>231</a>    body.append(<span class="kw-2">&amp;</span>bounds_toggle);
+<a href=#232 id=232 data-nosnippet>232</a>    body
+<a href=#233 id=233 data-nosnippet>233</a>}
+<a href=#234 id=234 data-nosnippet>234</a>
+<a href=#235 id=235 data-nosnippet>235</a><span class="doccomment">/// Builds a `name | button-group` row: one checked at a time, clicks
+<a href=#236 id=236 data-nosnippet>236</a>/// send the `ControlCommand` the closure builds.
+<a href=#237 id=237 data-nosnippet>237</a></span><span class="kw">fn </span>add_row&lt;T: Copy + PartialEq + <span class="lifetime">'static</span>&gt;(
+<a href=#238 id=238 data-nosnippet>238</a>    grid: <span class="kw-2">&amp;</span>Grid,
+<a href=#239 id=239 data-nosnippet>239</a>    row: i32,
+<a href=#240 id=240 data-nosnippet>240</a>    state: <span class="kw-2">&amp;</span>Arc&lt;Mutex&lt;SharedState&gt;&gt;,
+<a href=#241 id=241 data-nosnippet>241</a>    name: <span class="kw-2">&amp;</span>str,
+<a href=#242 id=242 data-nosnippet>242</a>    values: <span class="kw-2">&amp;</span>[(T, String)],
+<a href=#243 id=243 data-nosnippet>243</a>    command: <span class="kw">impl </span>Fn(<span class="kw-2">&amp;</span>SharedState, T) -&gt; ControlCommand + <span class="lifetime">'static</span>,
+<a href=#244 id=244 data-nosnippet>244</a>) -&gt; Row&lt;T&gt; {
+<a href=#245 id=245 data-nosnippet>245</a>    <span class="kw">let </span>command = std::rc::Rc::new(command);
+<a href=#246 id=246 data-nosnippet>246</a>    <span class="kw">let </span>name_label = Label::new(<span class="prelude-val">Some</span>(name));
+<a href=#247 id=247 data-nosnippet>247</a>    name_label.set_halign(Align::Start);
+<a href=#248 id=248 data-nosnippet>248</a>    name_label.set_opacity(<span class="number">0.6</span>);
+<a href=#249 id=249 data-nosnippet>249</a>    grid.attach(<span class="kw-2">&amp;</span>name_label, <span class="number">0</span>, row, <span class="number">1</span>, <span class="number">1</span>);
+<a href=#250 id=250 data-nosnippet>250</a>
+<a href=#251 id=251 data-nosnippet>251</a>    <span class="kw">let </span>button_box = GtkBox::new(Orientation::Horizontal, <span class="number">0</span>);
+<a href=#252 id=252 data-nosnippet>252</a>    button_box.add_css_class(<span class="string">"linked"</span>);
+<a href=#253 id=253 data-nosnippet>253</a>    grid.attach(<span class="kw-2">&amp;</span>button_box, <span class="number">1</span>, row, <span class="number">1</span>, <span class="number">1</span>);
+<a href=#254 id=254 data-nosnippet>254</a>
+<a href=#255 id=255 data-nosnippet>255</a>    <span class="kw">let </span><span class="kw-2">mut </span>group: <span class="prelude-ty">Option</span>&lt;ToggleButton&gt; = <span class="prelude-val">None</span>;
+<a href=#256 id=256 data-nosnippet>256</a>    <span class="kw">let </span><span class="kw-2">mut </span>buttons: Vec&lt;(ToggleButton, T)&gt; = Vec::new();
+<a href=#257 id=257 data-nosnippet>257</a>    <span class="kw">for </span><span class="kw-2">&amp;</span>(value, <span class="kw-2">ref </span>label) <span class="kw">in </span>values {
+<a href=#258 id=258 data-nosnippet>258</a>        <span class="kw">let </span>button = ToggleButton::with_label(label);
+<a href=#259 id=259 data-nosnippet>259</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(leader) = <span class="kw-2">&amp;</span>group {
+<a href=#260 id=260 data-nosnippet>260</a>            button.set_group(<span class="prelude-val">Some</span>(leader));
+<a href=#261 id=261 data-nosnippet>261</a>        } <span class="kw">else </span>{
+<a href=#262 id=262 data-nosnippet>262</a>            group = <span class="prelude-val">Some</span>(button.clone());
+<a href=#263 id=263 data-nosnippet>263</a>        }
+<a href=#264 id=264 data-nosnippet>264</a>        <span class="kw">let </span>state_click = state.clone();
+<a href=#265 id=265 data-nosnippet>265</a>        <span class="kw">let </span>command = command.clone();
+<a href=#266 id=266 data-nosnippet>266</a>        button.connect_toggled(<span class="kw">move </span>|b| {
+<a href=#267 id=267 data-nosnippet>267</a>            <span class="kw">if </span>b.is_active() {
+<a href=#268 id=268 data-nosnippet>268</a>                send_command_built(<span class="kw-2">&amp;</span>state_click, |s| command(s, value));
+<a href=#269 id=269 data-nosnippet>269</a>            }
+<a href=#270 id=270 data-nosnippet>270</a>        });
+<a href=#271 id=271 data-nosnippet>271</a>        button_box.append(<span class="kw-2">&amp;</span>button);
+<a href=#272 id=272 data-nosnippet>272</a>        buttons.push((button, value));
+<a href=#273 id=273 data-nosnippet>273</a>    }
+<a href=#274 id=274 data-nosnippet>274</a>
+<a href=#275 id=275 data-nosnippet>275</a>    Row {
+<a href=#276 id=276 data-nosnippet>276</a>        buttons,
+<a href=#277 id=277 data-nosnippet>277</a>        applied: <span class="prelude-val">None</span>,
+<a href=#278 id=278 data-nosnippet>278</a>    }
+<a href=#279 id=279 data-nosnippet>279</a>}
 </code></pre></div></section></main></body></html>
