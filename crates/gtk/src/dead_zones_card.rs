@@ -192,18 +192,20 @@ pub fn create_dead_zones_card(
     let empty_label = fl!(language_loader(), "dead-zones-empty");
     let empty_shown = Rc::new(Cell::new(false));
     let last_signature = Rc::new(Cell::new(0u64));
+    let last_frames = Rc::new(Cell::new(0u64));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
         add_btn_tick.set_sensitive(s.single_touch().is_some());
-        // Hit stats and the suppressed-contact indicators read
-        // per-frame data (`metrics.dead_zones`,
-        // `unfiltered_touches`) - skip them while the hot
-        // signature holds still.
+        // The suppressed-contact indicators read
+        // `unfiltered_touches` (hot signature), the hit stats
+        // read `metrics.dead_zones` (frame counter) - update
+        // only while either moves.
         let signature = s.hot_signature();
-        let live_changed = signature != last_signature.replace(signature);
+        let live_changed = signature != last_signature.replace(signature)
+            || s.frames_moved(last_frames.replace(s.metrics.frames.as_u64()));
         let mut rows = rows_tick.borrow_mut();
         let names: Vec<&DeadZoneName> = s.dead_zones.iter().map(|zone| &zone.name).collect();
         let stale = rows.len() != names.len()

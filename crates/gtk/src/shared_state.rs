@@ -464,17 +464,16 @@ impl SharedState {
 
     /// Recomputes and caches [`Self::hot_signature`] - call after
     /// the per-frame channels (`touches`, `unfiltered_touches`,
-    /// `tracked`, `matches`, `trajectories`, `metrics`) were
-    /// written.
+    /// `tracked`, `matches`, `trajectories`) were written.
     pub(crate) fn refresh_hot_signature(&mut self) {
         self.hot_signature_cache = self.compute_hot_signature();
     }
 
     /// Change-detection hash over the per-frame channels
-    /// [`crate::draw`] and the metric-driven card widgets paint.
+    /// [`crate::draw`] paints and the live card widgets read.
     /// Position channels are bucketed so resting-object jitter
-    /// stays out; the metric counters make it usable as the change
-    /// signal for meter widgets fed from [`SessionMetrics`].
+    /// stays out. Metrics are intentionally excluded - see
+    /// [`Self::frames_moved`].
     fn compute_hot_signature(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         for touch in &self.touches {
@@ -509,38 +508,18 @@ impl SharedState {
             touch.slot.hash(&mut hasher);
             Self::pos_bucket(touch.pos).hash(&mut hasher);
         }
-        // Metric counters: every published frame increments
-        // `frames`, so a stable counter set means no frame
-        // arrived and every metric-derived widget (sparkline,
-        // rate strips, sankey, match meters) is static.
-        // `fps`/`avg_fps` additionally carry the rate labels.
-        let metrics = &self.metrics;
-        metrics.frames.as_u64().hash(&mut hasher);
-        metrics.tracked_frames.as_u64().hash(&mut hasher);
-        metrics.active_frames.as_u64().hash(&mut hasher);
-        metrics.generic_frames.as_u64().hash(&mut hasher);
-        metrics.contacts.as_u32().hash(&mut hasher);
-        metrics.candidates_tested.as_u64().hash(&mut hasher);
-        metrics.tangible_count.as_u64().hash(&mut hasher);
-        metrics
-            .fps
-            .map(|rate| rate.as_f64().to_bits())
-            .hash(&mut hasher);
-        metrics
-            .avg_fps
-            .map(|rate| rate.as_f64().to_bits())
-            .hash(&mut hasher);
-        // Fold `slot_churn` order-independently - HashMap
-        // iteration order must not perturb the signature.
-        let mut churn = metrics.slot_churn.len() as u64;
-        for (slot, count) in &metrics.slot_churn {
-            let mut entry = DefaultHasher::new();
-            slot.as_u32().hash(&mut entry);
-            count.as_u32().hash(&mut entry);
-            churn ^= entry.finish();
-        }
-        churn.hash(&mut hasher);
         hasher.finish()
+    }
+
+    /// Whether the metrics counters moved since `frames` - the
+    /// canvas deliberately does *not* gate on metrics: every
+    /// published frame bumps the counters, so folding them into
+    /// the repaint signature would render continuously while a
+    /// resting field streams. Metric-driven card widgets gate on
+    /// this instead - a stable frame count means no frame
+    /// arrived and every meter is static.
+    pub(crate) fn frames_moved(&self, last: u64) -> bool {
+        self.metrics.frames.as_u64() != last
     }
 
     /// Signature over the command/toggle-driven fields [`crate::draw`]

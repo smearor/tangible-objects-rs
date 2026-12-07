@@ -113,21 +113,19 @@ pub fn create_metrics_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     grid.attach(&churn_strip, 1, 9, 1, 1);
 
     let state_tick = state.clone();
-    let last_signature = Rc::new(Cell::new(0u64));
+    let last_frames = Rc::new(Cell::new(0u64));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
         // Everything on this card derives from `metrics` (or the
-        // fps history fed from it) - a stable hot signature means
+        // fps history fed from it) - a stable frame count means
         // no new frame arrived and every label/meter is already
         // current, so skip the writes and repaints entirely.
-        let signature = s.hot_signature();
-        if signature == last_signature.get() {
+        if !s.frames_moved(last_frames.replace(s.metrics.frames.as_u64())) {
             return ControlFlow::Continue;
         }
-        last_signature.set(signature);
         let metrics = &s.metrics;
         let frames = metrics.frames.as_u64();
         frames_value.set_label(&frames.to_string());

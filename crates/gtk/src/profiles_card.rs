@@ -121,17 +121,19 @@ pub fn create_profiles_card(
     let rows_tick = rows.clone();
     let grid_tick = grid.clone();
     let last_signature = Rc::new(Cell::new(0u64));
+    let last_frames = Rc::new(Cell::new(0u64));
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let grid = &grid_tick;
         let s = match state_tick.lock() {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
-        // Pin dots, live positions and match meters all read
-        // per-frame data (`tracked`, `metrics.patterns`) - skip
-        // their updates while the hot signature holds still.
+        // Pin dots and live positions read `tracked`/`matches`
+        // (hot signature), match meters read `metrics.patterns`
+        // (frame counter) - update only while either moves.
         let signature = s.hot_signature();
-        let live_changed = signature != last_signature.replace(signature);
+        let live_changed = signature != last_signature.replace(signature)
+            || s.frames_moved(last_frames.replace(s.metrics.frames.as_u64()));
         let enabled = s.profiles.iter().filter(|profile| profile.enabled).count();
         badge_count.set_label(&format!("{enabled} / {}", s.profiles.len()));
         let mut rows = rows_tick.borrow_mut();
