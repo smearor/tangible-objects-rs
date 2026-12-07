@@ -115,6 +115,7 @@ param-radius = Radius
 param-stability = Stability
 param-legacy = Legacy
 param-edge = Edge filter mm
+param-signature-hysteresis = Overlay jitter mm
 toggle-profile-bounds = Profile bounds
 card-touches-title = Touches
 card-calibration-title = Calibration

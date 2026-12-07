@@ -1,3 +1,4 @@
+use smearor_commons_geometry::Millimeters;
 use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FilterMode;
 
@@ -52,4 +53,10 @@ pub struct GuiOptions {
     /// Initial filter mode shown in the GUI (`--filter-mode`) -
     /// display state, honored by the proxy in `--filter` mode.
     pub filter_mode: FilterMode,
+    /// Repaint-signature hysteresis (`--signature-hysteresis-mm`,
+    /// tunable live in the parameters card): a contact must travel
+    /// this far from its last emitted position before the overlay
+    /// sees the move - sensor noise parked on a quantization
+    /// boundary cannot flap the signature into per-frame repaints.
+    pub signature_hysteresis: Millimeters,
 }

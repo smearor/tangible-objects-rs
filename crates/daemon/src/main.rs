@@ -137,6 +137,10 @@ struct Cli {
     /// Drop ghost contacts near the edge (--live/--record/--gui)
     #[arg(long, value_name = "mm")]
     edge_filter_mm: Option<f64>,
+    /// Overlay repaint hysteresis (--gui, default: 1.0; tunable in
+    /// the parameters card)
+    #[arg(long, value_name = "mm")]
+    signature_hysteresis_mm: Option<f64>,
     /// Mask a zone (x_min,y_min,x_max,y_max in mm, repeatable;
     /// --filter)
     #[arg(long, value_name = "x0,y0,x1,y1")]
@@ -368,6 +372,10 @@ fn main() -> Result<()> {
                 seats_visible: cli.seats_visible,
                 touch_passthrough: cli.touch_passthrough,
                 filter_mode: cli.filter_mode.unwrap_or_default(),
+                signature_hysteresis: cli
+                    .signature_hysteresis_mm
+                    .map(Millimeters::new)
+                    .unwrap_or(tangible_objects_gtk::DEFAULT_SIGNATURE_HYSTERESIS),
             },
             interfaces()?,
         );

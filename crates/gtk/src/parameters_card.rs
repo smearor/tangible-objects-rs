@@ -152,6 +152,30 @@ pub fn create_parameters_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         |_, margin| ControlCommand::SetEdgeMargin(margin),
     );
 
+    // Overlay repaint hysteresis - GUI-local like the bounds toggle:
+    // a contact must travel this far from its last emitted position
+    // before the signature sees the move.
+    let hysteresis_label = Label::new(Some(&fl!(language_loader(), "param-signature-hysteresis")));
+    hysteresis_label.set_halign(Align::Start);
+    hysteresis_label.set_opacity(0.6);
+    grid.attach(&hysteresis_label, 0, 6, 1, 1);
+    let hysteresis = gtk4::SpinButton::with_range(0.0, 10.0, 0.5);
+    hysteresis.set_digits(1);
+    hysteresis.set_value(
+        state
+            .lock()
+            .map(|s| s.signature_hysteresis.as_f64())
+            .unwrap_or_default(),
+    );
+    let state_hysteresis = state.clone();
+    hysteresis.connect_value_changed(move |spin| {
+        if let Ok(mut s) = state_hysteresis.try_lock() {
+            s.signature_hysteresis = Millimeters::new(spin.value());
+        }
+    });
+    let hysteresis_sync = hysteresis.clone();
+    grid.attach(&hysteresis, 1, 6, 1, 1);
+
     // GUI-local display toggle (GUI.md §5: no control command needed).
     let bounds_toggle = ToggleButton::with_label(&fl!(language_loader(), "toggle-profile-bounds"));
     let bounds_toggle_sync = bounds_toggle.clone();
@@ -184,6 +208,7 @@ pub fn create_parameters_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         let legacy_mode = s.legacy_mode;
         let margin = s.edge_margin;
         let bounds = s.profile_bounds_visible;
+        let signature_hysteresis = s.signature_hysteresis.as_f64();
         drop(s);
         completion_mode.sync(mode);
         completion_missing.sync(missing);
@@ -191,6 +216,9 @@ pub fn create_parameters_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         stability.sync(stability_frames);
         legacy.sync(legacy_mode);
         edge.sync(margin);
+        if !hysteresis_sync.has_focus() && hysteresis_sync.value() != signature_hysteresis {
+            hysteresis_sync.set_value(signature_hysteresis);
+        }
         if bounds != bounds_toggle_sync.is_active() {
             bounds_toggle_sync.set_active(bounds);
         }

@@ -2,6 +2,7 @@
 //! GTK main loop (reader) - the GUI's entire cross-thread contract.
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
@@ -29,6 +30,7 @@ use tangible_objects_model::FieldSet;
 use tangible_objects_model::FieldSetCount;
 use tangible_objects_model::FilterMode;
 use tangible_objects_model::InputRegionDiagnostics;
+use tangible_objects_model::PatternId;
 use tangible_objects_model::PatternMatch;
 use tangible_objects_model::PatternName;
 use tangible_objects_model::ProfileInfo;
@@ -39,6 +41,7 @@ use tangible_objects_model::Spell;
 use tangible_objects_model::SpellCandidate;
 use tangible_objects_model::SpellDiagnostics;
 use tangible_objects_model::SpellMatched;
+use tangible_objects_model::TangibleId;
 use tangible_objects_model::TangibleRenderMode;
 use tangible_objects_model::TouchPoint;
 use tangible_objects_model::TouchPointSlot;
@@ -259,6 +262,40 @@ pub struct SharedState {
     /// Cache for [`SharedState::hot_signature`] - refreshed by the
     /// writer once per frame via `refresh_hot_signature`.
     hot_signature_cache: u64,
+    /// Last emitted position per signature channel - the Schmitt
+    /// anchor for [`Self::emit_position`], rebuilt on every refresh.
+    signature_positions: HashMap<SignatureChannel, Vec2<Millimeters>>,
+    /// Last emitted rotation per signature channel - see
+    /// [`Self::signature_positions`].
+    signature_rotations: HashMap<SignatureChannel, RotationRad>,
+    /// Travel a signature channel must make from its last emitted
+    /// position before the hash sees the move (`--signature-
+    /// hysteresis-mm`, tunable in the parameters card).
+    pub signature_hysteresis: Millimeters,
+}
+
+/// Default for [`SharedState::signature_hysteresis`] - sensor noise
+/// parked on a quantization boundary stays sub-threshold, real
+/// motion propagates.
+pub const DEFAULT_SIGNATURE_HYSTERESIS: Millimeters = Millimeters::new(1.0);
+
+/// Rotation hysteresis per millimeter of position hysteresis (~2° at
+/// the 1 mm default - roughly the same tangential error at typical
+/// figure radii).
+const ROTATION_PER_HYSTERESIS_MM: f64 = 0.035;
+
+/// Identity of a position/rotation channel in the hot signature -
+/// the hysteresis maps key emitted values by who produced them, so a
+/// contact jittering across a quantization boundary cannot flip the
+/// hash every frame while a real move still propagates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum SignatureChannel {
+    /// Live touch point, keyed by its slot.
+    Touch(TouchPointSlot),
+    /// Tracked tangible, keyed by its tangible ID.
+    Tracked(TangibleId),
+    /// Raw pattern match, keyed by pattern.
+    Match(PatternId),
 }
 
 /// Sends a `ControlCommand` over the runtime's command channel - the
@@ -365,6 +402,9 @@ impl SharedState {
             forwarded: ContactCount::default(),
             command_handle: None,
             hot_signature_cache: 0,
+            signature_positions: HashMap::new(),
+            signature_rotations: HashMap::new(),
+            signature_hysteresis: options.signature_hysteresis,
         }))
     }
 
@@ -454,6 +494,46 @@ impl SharedState {
         (value.as_f64() * 100.0).round() as i64
     }
 
+    /// Emits `pos` for `channel` through the position hysteresis:
+    /// the channel's last emitted value is re-emitted while the live
+    /// value stays within `signature_hysteresis` of it - a contact
+    /// parked on a quantization boundary cannot flip the hash every
+    /// frame the way raw `pos_bucket` could.
+    fn emit_position(
+        &self,
+        positions: &mut HashMap<SignatureChannel, Vec2<Millimeters>>,
+        hasher: &mut DefaultHasher,
+        channel: SignatureChannel,
+        pos: Vec2<Millimeters>,
+    ) {
+        let hysteresis = self.signature_hysteresis.as_f64();
+        let emitted = match self.signature_positions.get(&channel) {
+            Some(&last) if last.distance_f64(&pos) < hysteresis => last,
+            _ => pos,
+        };
+        positions.insert(channel, emitted);
+        Self::pos_bucket(emitted).hash(hasher);
+    }
+
+    /// Same hysteresis as [`Self::emit_position`] for rotation
+    /// channels, scaled by [`ROTATION_PER_HYSTERESIS_MM`].
+    fn emit_rotation(
+        &self,
+        rotations: &mut HashMap<SignatureChannel, RotationRad>,
+        hasher: &mut DefaultHasher,
+        channel: SignatureChannel,
+        rotation: RotationRad,
+    ) {
+        let hysteresis =
+            RotationRad::new(self.signature_hysteresis.as_f64() * ROTATION_PER_HYSTERESIS_MM);
+        let emitted = match self.signature_rotations.get(&channel) {
+            Some(&last) if last.signed_delta_to(rotation).abs() < hysteresis => last,
+            _ => rotation,
+        };
+        rotations.insert(channel, emitted);
+        hasher.write_i64(Self::rad_bucket(emitted));
+    }
+
     /// Cached [`Self::compute_hot_signature`] - refreshed once per
     /// frame by the writer via [`Self::refresh_hot_signature`].
     /// The ~10 Hz card ticks and the draw timer only read the
@@ -472,21 +552,40 @@ impl SharedState {
 
     /// Change-detection hash over the per-frame channels
     /// [`crate::draw`] paints and the live card widgets read.
-    /// Position channels are bucketed so resting-object jitter
-    /// stays out. Metrics are intentionally excluded - see
-    /// [`Self::frames_moved`].
-    fn compute_hot_signature(&self) -> u64 {
+    /// Position/rotation channels pass through per-identity
+    /// hysteresis ([`Self::emit_position`]/[`Self::emit_rotation`])
+    /// so resting-object jitter cannot flap a quantization boundary
+    /// into per-frame repaints. Metrics are intentionally excluded -
+    /// see [`Self::frames_moved`].
+    fn compute_hot_signature(&mut self) -> u64 {
         let mut hasher = DefaultHasher::new();
+        let mut positions = HashMap::new();
+        let mut rotations = HashMap::new();
         for touch in &self.touches {
             touch.slot.hash(&mut hasher);
-            Self::pos_bucket(touch.pos).hash(&mut hasher);
+            self.emit_position(
+                &mut positions,
+                &mut hasher,
+                SignatureChannel::Touch(touch.slot),
+                touch.pos,
+            );
         }
         for tangible in &self.tracked {
             tangible.id.hash(&mut hasher);
             tangible.pattern_id.hash(&mut hasher);
             tangible.pending.hash(&mut hasher);
-            Self::pos_bucket(tangible.center).hash(&mut hasher);
-            hasher.write_i64(Self::rad_bucket(tangible.rotation_rad));
+            self.emit_position(
+                &mut positions,
+                &mut hasher,
+                SignatureChannel::Tracked(tangible.id),
+                tangible.center,
+            );
+            self.emit_rotation(
+                &mut rotations,
+                &mut hasher,
+                SignatureChannel::Tracked(tangible.id),
+                tangible.rotation_rad,
+            );
         }
         for pattern_match in &self.matches {
             pattern_match.pattern_id.hash(&mut hasher);
@@ -495,12 +594,29 @@ impl SharedState {
             for index in pattern_match.all_indices() {
                 hasher.write_usize(index);
             }
-            Self::pos_bucket(pattern_match.center).hash(&mut hasher);
-            hasher.write_i64(Self::rad_bucket(pattern_match.rotation_rad));
+            self.emit_position(
+                &mut positions,
+                &mut hasher,
+                SignatureChannel::Match(pattern_match.pattern_id),
+                pattern_match.center,
+            );
+            self.emit_rotation(
+                &mut rotations,
+                &mut hasher,
+                SignatureChannel::Match(pattern_match.pattern_id),
+                pattern_match.rotation_rad,
+            );
         }
+        // Trajectory samples are append-only - already emitted points
+        // never move and the newest point is ≥2 mm from its
+        // predecessor by construction, so the sample count plus the
+        // anchor point capture every visible change (a new stroke
+        // adds a trajectory) without per-point position hashing.
+        self.trajectories.len().hash(&mut hasher);
         for trajectory in &self.trajectories {
-            for point in trajectory {
-                Self::pos_bucket(*point).hash(&mut hasher);
+            trajectory.len().hash(&mut hasher);
+            if let Some(anchor) = trajectory.first() {
+                Self::pos_bucket(*anchor).hash(&mut hasher);
             }
         }
         // Suppressed contacts feed the dead-zone hit indicators
@@ -522,6 +638,8 @@ impl SharedState {
             zone.name.hash(&mut hasher);
             hits.hash(&mut hasher);
         }
+        self.signature_positions = positions;
+        self.signature_rotations = rotations;
         hasher.finish()
     }
 

@@ -92,6 +92,7 @@ pub use gui_hooks::GuiHooks;
 pub use gui_mode::GuiMode;
 pub use gui_options::GuiOptions;
 pub use i18n::language_loader;
+pub use shared_state::DEFAULT_SIGNATURE_HYSTERESIS;
 pub use shared_state::SharedState;
 
 /// Content padding shared by every card - the wider chrome frame
