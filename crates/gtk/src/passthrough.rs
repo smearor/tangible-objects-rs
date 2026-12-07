@@ -4,6 +4,7 @@
 //! `--touch-passthrough`).
 
 use cairo::RectangleInt;
+use floating_board::CardGeometry;
 use floating_board::FloatingBoard;
 use gtk4::cairo::Region;
 use gtk4::glib::ControlFlow;
@@ -14,6 +15,7 @@ use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::ScaleFactor;
 use smearor_commons_geometry::Vec2;
 use smearor_commons_geometry::WidgetSizeExt;
+use smearor_commons_layout::View;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
@@ -40,6 +42,19 @@ use crate::shared_state::SharedState;
 /// region re-derives periodically as a safety net. ~3 s at the
 /// 100 ms tick.
 const FORCE_REBUILD_TICKS: u64 = 30;
+
+/// The board-side state `cards_region` rasterizes from - camera view
+/// plus every card's geometry and visibility. Compared when a board
+/// signal marks the region dirty: `geometry-changed` also fires for
+/// touch events that apply no transform (a jittering contact on a
+/// card), so the signal alone must not trigger the rasterization.
+#[derive(Debug, PartialEq)]
+struct BoardSnapshot {
+    /// Camera mapping workspace onto the widget (pan/zoom/rotation).
+    view: View<Pixels>,
+    /// `(id, geometry, visible)` per card, in `cards()` order.
+    cards: Vec<(CardId, CardGeometry, bool)>,
+}
 
 /// The non-board inputs `passthrough_region` rasterizes from, compared
 /// every tick - cheap `PartialEq` fields only (board-side churn arrives
@@ -90,6 +105,7 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
     let mut applied_surface: Option<gtk4::gdk::Surface> = None;
     let mut applied_region_hash = 0u64;
     let mut last_inputs: Option<RegionInputs> = None;
+    let mut last_snapshot: Option<BoardSnapshot> = None;
     let mut last_events: (BTreeMap<String, u64>, Option<Vec2<Pixels>>) = Default::default();
     let mut diagnostics_written = false;
     let mut ticks = 0u64;
@@ -119,9 +135,15 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
             rotation,
             board_size: board_sync.allocated_size().with_unit::<Pixels>(),
         };
-        let rebuild = board_dirty.replace(false)
-            || last_inputs.as_ref() != Some(&inputs)
-            || ticks.is_multiple_of(FORCE_REBUILD_TICKS);
+        let mut rebuild =
+            last_inputs.as_ref() != Some(&inputs) || ticks.is_multiple_of(FORCE_REBUILD_TICKS);
+        if board_dirty.replace(false) {
+            let snapshot = board_snapshot(&board_sync);
+            if last_snapshot.as_ref() != Some(&snapshot) {
+                last_snapshot = Some(snapshot);
+                rebuild = true;
+            }
+        }
         if !rebuild {
             // Cheap path: only the event-probe fields of the
             // diagnostics can have changed - patch them in place.
@@ -209,6 +231,28 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
         last_inputs = Some(inputs);
         ControlFlow::Continue
     });
+}
+
+/// The card-set state `cards_region` rasterizes from - verifies a
+/// `geometry-changed`/`card-*` signal before the expensive
+/// rasterization runs, since the board also emits `geometry-changed`
+/// for touch events that apply no transform (a jittering contact on
+/// a card).
+fn board_snapshot(board: &FloatingBoard) -> BoardSnapshot {
+    BoardSnapshot {
+        view: board.view(),
+        cards: board
+            .cards()
+            .iter()
+            .map(|card| {
+                (
+                    CardId::new(card.id().to_string()),
+                    card.geometry(),
+                    board.is_card_visible(&card.id()).unwrap_or(false),
+                )
+            })
+            .collect(),
+    }
 }
 
 /// Per-card hit areas in board-layer pixels - every card on the

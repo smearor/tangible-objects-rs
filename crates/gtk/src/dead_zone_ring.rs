@@ -75,6 +75,10 @@ const RING_GAP: f64 = 8.0;
 const RING_WIDTH: f64 = 46.0;
 /// Angular half-width of each action wedge.
 const WEDGE_HALF_SPAN: f64 = 0.62;
+/// Pointer travel (px) required before a different hover item is
+/// accepted - a jittering contact on a wedge boundary cannot flap
+/// the highlight, a real pointer move clears this band easily.
+const HOVER_HYSTERESIS: f64 = 6.0;
 /// Id prefix - ring cards are `dead-zone-ring-<zone name>`.
 pub(crate) const RING_ID_PREFIX: &str = "dead-zone-ring-";
 
@@ -556,23 +560,35 @@ fn wire_ring_input(
         }
     });
     card.add_controller(click);
-    // Hover highlight on the action wedges.
+    // Hover highlight on the action wedges. The accepted item
+    // latches at the position where it was last taken - a jittering
+    // contact straddling a wedge boundary (a dead-zone ghost living
+    // under its own ring) cannot flap the highlight back and forth;
+    // a real pointer move clears the HOVER_HYSTERESIS band easily.
     let motion = EventControllerMotion::new();
     let face_motion = face.clone();
     let hover_motion = hover.clone();
+    let hover_position = Rc::new(Cell::new((0.0f64, 0.0f64)));
     motion.connect_motion(move |_motion, x, y| {
         let center = outer_diameter / 2.0;
         let item = wedge_item(x - center, y - center, inner_radius, outer_radius);
-        if hover_motion.get() != item {
-            hover_motion.set(item);
-            face_motion.queue_draw();
+        if item == hover_motion.get() {
+            return;
         }
+        let (last_x, last_y) = hover_position.get();
+        if (x - last_x).hypot(y - last_y) < HOVER_HYSTERESIS {
+            return;
+        }
+        hover_position.set((x, y));
+        hover_motion.set(item);
+        face_motion.queue_draw();
     });
     motion.connect_leave({
         let face_leave = face.clone();
         move |_| {
-            hover.set(None);
-            face_leave.queue_draw();
+            if hover.take().is_some() {
+                face_leave.queue_draw();
+            }
         }
     });
     card.add_controller(motion);
