@@ -43,6 +43,7 @@ use tangible_objects_model::TangibleRenderMode;
 use tangible_objects_model::TouchPoint;
 use tangible_objects_model::TouchPointSlot;
 use tangible_objects_model::TrackedTangible;
+use tangible_objects_model::TrackingId;
 use tangible_objects_runtime::EngineHandle;
 
 use crate::BackgroundAlpha;
@@ -502,11 +503,24 @@ impl SharedState {
                 Self::pos_bucket(*point).hash(&mut hasher);
             }
         }
-        // Suppressed contacts move independently of `touches` -
-        // the dead-zone card's hit indicators read this set.
-        for touch in &self.unfiltered_touches {
-            touch.slot.hash(&mut hasher);
-            Self::pos_bucket(touch.pos).hash(&mut hasher);
+        // Suppressed contacts feed the dead-zone hit indicators
+        // (card dots/slots and ring faces), not the canvas - hash
+        // the per-zone hitting (slot, tracking-id) sets instead of
+        // positions, so a contact jittering inside its zone keeps
+        // the indicator stable.
+        for zone in &self.dead_zones {
+            if !zone.enabled {
+                continue;
+            }
+            let mut hits: Vec<(TouchPointSlot, TrackingId)> = self
+                .unfiltered_touches
+                .iter()
+                .filter(|touch| zone.contains(&touch.pos))
+                .map(|touch| (touch.slot, touch.tracking_id))
+                .collect();
+            hits.sort_unstable();
+            zone.name.hash(&mut hasher);
+            hits.hash(&mut hasher);
         }
         hasher.finish()
     }
