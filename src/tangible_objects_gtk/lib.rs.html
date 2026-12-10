@@ -359,275 +359,279 @@
 <a href=#359 id=359 data-nosnippet>359</a>            );
 <a href=#360 id=360 data-nosnippet>360</a>        }
 <a href=#361 id=361 data-nosnippet>361</a>
-<a href=#362 id=362 data-nosnippet>362</a>        <span class="comment">// Main-menu card: always-open root listing every other card -
-<a href=#363 id=363 data-nosnippet>363</a>        // the only card that cannot be closed (`closable: false`).
-<a href=#364 id=364 data-nosnippet>364</a>        // Folded, it collapses to a round burger-menu FAB.
-<a href=#365 id=365 data-nosnippet>365</a>        </span><span class="kw">let </span>(menu_body, menu_fab) = menu_card::create_menu_card(<span class="kw-2">&amp;</span>board);
-<a href=#366 id=366 data-nosnippet>366</a>        <span class="kw">let _ </span>= board.add_card_with_id(
-<a href=#367 id=367 data-nosnippet>367</a>            menu_card::MENU_CARD_ID,
-<a href=#368 id=368 data-nosnippet>368</a>            <span class="kw-2">&amp;</span>menu_body,
-<a href=#369 id=369 data-nosnippet>369</a>            CardConfig {
-<a href=#370 id=370 data-nosnippet>370</a>                title: <span class="prelude-val">Some</span>(<span class="macro">fl!</span>(language_loader(), <span class="string">"card-menu-title"</span>)),
-<a href=#371 id=371 data-nosnippet>371</a>                position: CardAnchor::TopLeft,
-<a href=#372 id=372 data-nosnippet>372</a>                anchor_margin: Pixels::new(<span class="number">100.0</span>),
-<a href=#373 id=373 data-nosnippet>373</a>                bounds_mode: BoundsMode::Contained,
-<a href=#374 id=374 data-nosnippet>374</a>                content_padding: CARD_CONTENT_PADDING,
-<a href=#375 id=375 data-nosnippet>375</a>                foldable: <span class="bool-val">true</span>,
-<a href=#376 id=376 data-nosnippet>376</a>                folded_content: <span class="prelude-val">Some</span>(menu_fab.clone().upcast()),
-<a href=#377 id=377 data-nosnippet>377</a>                unfold_on_click: <span class="bool-val">true</span>,
-<a href=#378 id=378 data-nosnippet>378</a>                drag_handle: DragHandle::WholeCardFolded,
-<a href=#379 id=379 data-nosnippet>379</a>                <span class="comment">// The menu's signature: the card twirls into its burger
-<a href=#380 id=380 data-nosnippet>380</a>                // FAB (a full turn landing on the same angle); the way
-<a href=#381 id=381 data-nosnippet>381</a>                // back is a quiet shrink-grow, no theatrics.
-<a href=#382 id=382 data-nosnippet>382</a>                </span>fold_animation: CardFoldAnimation::Spin,
-<a href=#383 id=383 data-nosnippet>383</a>                unfold_animation: <span class="prelude-val">Some</span>(CardFoldAnimation::Shrink),
-<a href=#384 id=384 data-nosnippet>384</a>                animation_speed_ms: <span class="number">800</span>,
-<a href=#385 id=385 data-nosnippet>385</a>                resizable: <span class="bool-val">true</span>,
-<a href=#386 id=386 data-nosnippet>386</a>                rotate_grip: <span class="bool-val">true</span>,
-<a href=#387 id=387 data-nosnippet>387</a>                chrome_style: ChromeStyle::Adwaita,
-<a href=#388 id=388 data-nosnippet>388</a>                chrome: <span class="prelude-val">Some</span>(card_chrome(<span class="bool-val">false</span>)),
-<a href=#389 id=389 data-nosnippet>389</a>                ..Default::default()
-<a href=#390 id=390 data-nosnippet>390</a>            },
-<a href=#391 id=391 data-nosnippet>391</a>        );
-<a href=#392 id=392 data-nosnippet>392</a>
-<a href=#393 id=393 data-nosnippet>393</a>        <span class="comment">// Card layout: restore `gui-cards.toml` (or arrange the
-<a href=#394 id=394 data-nosnippet>394</a>        // default side-by-side), persist on geometry changes.
-<a href=#395 id=395 data-nosnippet>395</a>        </span><span class="kw">let </span>layout = card_layout::load_layout();
-<a href=#396 id=396 data-nosnippet>396</a>        <span class="comment">// The training card exists only in training mode - its saved
-<a href=#397 id=397 data-nosnippet>397</a>        // placement (if any) seeds the add/remove watcher.
-<a href=#398 id=398 data-nosnippet>398</a>        </span><span class="kw">let </span>training_placement = layout.as_ref().and_then(|layout| {
-<a href=#399 id=399 data-nosnippet>399</a>            layout
-<a href=#400 id=400 data-nosnippet>400</a>                .cards
-<a href=#401 id=401 data-nosnippet>401</a>                .iter()
-<a href=#402 id=402 data-nosnippet>402</a>                .find(|card| card.id == CardId::new(<span class="string">"training"</span>))
-<a href=#403 id=403 data-nosnippet>403</a>                .cloned()
-<a href=#404 id=404 data-nosnippet>404</a>        });
-<a href=#405 id=405 data-nosnippet>405</a>        <span class="kw">let </span>spell_training_placement = layout.as_ref().and_then(|layout| {
-<a href=#406 id=406 data-nosnippet>406</a>            layout
-<a href=#407 id=407 data-nosnippet>407</a>                .cards
-<a href=#408 id=408 data-nosnippet>408</a>                .iter()
-<a href=#409 id=409 data-nosnippet>409</a>                .find(|card| card.id == CardId::new(<span class="string">"spell-training"</span>))
-<a href=#410 id=410 data-nosnippet>410</a>                .cloned()
-<a href=#411 id=411 data-nosnippet>411</a>        });
-<a href=#412 id=412 data-nosnippet>412</a>        card_layout::wire_layout(<span class="kw-2">&amp;</span>board, layout);
-<a href=#413 id=413 data-nosnippet>413</a>        training_card::wire_training_card(
-<a href=#414 id=414 data-nosnippet>414</a>            <span class="kw-2">&amp;</span>board,
-<a href=#415 id=415 data-nosnippet>415</a>            <span class="kw-2">&amp;</span>state_app,
-<a href=#416 id=416 data-nosnippet>416</a>            <span class="kw-2">&amp;</span>profiles_dir_app,
-<a href=#417 id=417 data-nosnippet>417</a>            training_placement,
-<a href=#418 id=418 data-nosnippet>418</a>        );
-<a href=#419 id=419 data-nosnippet>419</a>        spell_training_card::wire_spell_training_card(<span class="kw-2">&amp;</span>board, <span class="kw-2">&amp;</span>state_app, spell_training_placement);
-<a href=#420 id=420 data-nosnippet>420</a>        <span class="comment">// Dead-zone ring menus: one `Annulus` card pinned around every
-<a href=#421 id=421 data-nosnippet>421</a>        // registered zone - zone-bound chrome, synced by the module's
-<a href=#422 id=422 data-nosnippet>422</a>        // own tick. Cards start hidden; the visualization card's
-<a href=#423 id=423 data-nosnippet>423</a>        // dead-zones switch or a roster row toggle opens them.
-<a href=#424 id=424 data-nosnippet>424</a>        </span>dead_zone_ring::spawn_dead_zone_rings(<span class="kw-2">&amp;</span>board, <span class="kw-2">&amp;</span>state_app, ring_visibility);
-<a href=#425 id=425 data-nosnippet>425</a>
-<a href=#426 id=426 data-nosnippet>426</a>        <span class="comment">// Initially only the menu is open (GUI.md): every other card
-<a href=#427 id=427 data-nosnippet>427</a>        // starts hidden and is opened via the menu's toggle list.
-<a href=#428 id=428 data-nosnippet>428</a>        </span><span class="kw">for </span>card <span class="kw">in </span>board.cards() {
-<a href=#429 id=429 data-nosnippet>429</a>            <span class="kw">if </span>card.id() != CardId::new(menu_card::MENU_CARD_ID) {
-<a href=#430 id=430 data-nosnippet>430</a>                <span class="kw">let _ </span>= board.set_card_visible(<span class="kw-2">&amp;</span>card.id(), <span class="bool-val">false</span>);
-<a href=#431 id=431 data-nosnippet>431</a>            }
-<a href=#432 id=432 data-nosnippet>432</a>        }
-<a href=#433 id=433 data-nosnippet>433</a>
-<a href=#434 id=434 data-nosnippet>434</a>        <span class="comment">// Workaround for floating-board &lt;= `beae534`: a card's
-<a href=#435 id=435 data-nosnippet>435</a>        // silhouette stage does not expand vertically. Folded, the
-<a href=#436 id=436 data-nosnippet>436</a>        // hidden content collapses the stage's measure to zero, so
-<a href=#437 id=437 data-nosnippet>437</a>        // the stage sits 0 px high at the top of the pinned card and
-<a href=#438 id=438 data-nosnippet>438</a>        // the centered folded pane overflows the card's top edge -
-<a href=#439 id=439 data-nosnippet>439</a>        // the upper half of the FAB clips away. Expanding the stage
-<a href=#440 id=440 data-nosnippet>440</a>        // fills the card box and centers the pane correctly. Drop
-<a href=#441 id=441 data-nosnippet>441</a>        // this pass once the dep carries the upstream fix
-<a href=#442 id=442 data-nosnippet>442</a>        // (`stage.set_vexpand(true)` in `imp/card.rs`).
-<a href=#443 id=443 data-nosnippet>443</a>        </span><span class="kw">for </span>card <span class="kw">in </span>board.cards() {
-<a href=#444 id=444 data-nosnippet>444</a>            <span class="kw">let </span><span class="kw-2">mut </span>child = card.first_child();
-<a href=#445 id=445 data-nosnippet>445</a>            <span class="kw">while let </span><span class="prelude-val">Some</span>(widget) = child {
-<a href=#446 id=446 data-nosnippet>446</a>                <span class="kw">if </span>widget.type_().name() == <span class="string">"FloatingBoardSilhouetteStage" </span>{
-<a href=#447 id=447 data-nosnippet>447</a>                    widget.set_vexpand(<span class="bool-val">true</span>);
-<a href=#448 id=448 data-nosnippet>448</a>                    <span class="kw">break</span>;
-<a href=#449 id=449 data-nosnippet>449</a>                }
-<a href=#450 id=450 data-nosnippet>450</a>                child = widget.next_sibling();
-<a href=#451 id=451 data-nosnippet>451</a>            }
-<a href=#452 id=452 data-nosnippet>452</a>        }
-<a href=#453 id=453 data-nosnippet>453</a>
-<a href=#454 id=454 data-nosnippet>454</a>        <span class="comment">// Touch passthrough: input reaches the cards; everything else
-<a href=#455 id=455 data-nosnippet>455</a>        // falls through to the desktop.
-<a href=#456 id=456 data-nosnippet>456</a>        </span>passthrough::wire_passthrough(<span class="kw-2">&amp;</span>board, <span class="kw-2">&amp;</span>state_app);
+<a href=#362 id=362 data-nosnippet>362</a>        <span class="comment">// Main-menu card: always-open root listing every other card.
+<a href=#363 id=363 data-nosnippet>363</a>        // Its chrome X is the window close - the card vetoes its own
+<a href=#364 id=364 data-nosnippet>364</a>        // `Hide` back to visible and forwards `SetGuiVisible(false)`
+<a href=#365 id=365 data-nosnippet>365</a>        // (see `menu_card`). Folded, it collapses to a round
+<a href=#366 id=366 data-nosnippet>366</a>        // burger-menu FAB.
+<a href=#367 id=367 data-nosnippet>367</a>        </span><span class="kw">let </span>(menu_body, menu_fab) = menu_card::create_menu_card(<span class="kw-2">&amp;</span>board, <span class="kw-2">&amp;</span>state_app);
+<a href=#368 id=368 data-nosnippet>368</a>        <span class="kw">let _ </span>= board.add_card_with_id(
+<a href=#369 id=369 data-nosnippet>369</a>            menu_card::MENU_CARD_ID,
+<a href=#370 id=370 data-nosnippet>370</a>            <span class="kw-2">&amp;</span>menu_body,
+<a href=#371 id=371 data-nosnippet>371</a>            CardConfig {
+<a href=#372 id=372 data-nosnippet>372</a>                title: <span class="prelude-val">Some</span>(<span class="macro">fl!</span>(language_loader(), <span class="string">"card-menu-title"</span>)),
+<a href=#373 id=373 data-nosnippet>373</a>                position: CardAnchor::TopLeft,
+<a href=#374 id=374 data-nosnippet>374</a>                anchor_margin: Pixels::new(<span class="number">100.0</span>),
+<a href=#375 id=375 data-nosnippet>375</a>                bounds_mode: BoundsMode::Contained,
+<a href=#376 id=376 data-nosnippet>376</a>                content_padding: CARD_CONTENT_PADDING,
+<a href=#377 id=377 data-nosnippet>377</a>                foldable: <span class="bool-val">true</span>,
+<a href=#378 id=378 data-nosnippet>378</a>                folded_content: <span class="prelude-val">Some</span>(menu_fab.clone().upcast()),
+<a href=#379 id=379 data-nosnippet>379</a>                unfold_on_click: <span class="bool-val">true</span>,
+<a href=#380 id=380 data-nosnippet>380</a>                drag_handle: DragHandle::WholeCardFolded,
+<a href=#381 id=381 data-nosnippet>381</a>                <span class="comment">// The menu's signature: the card twirls into its burger
+<a href=#382 id=382 data-nosnippet>382</a>                // FAB (a full turn landing on the same angle); the way
+<a href=#383 id=383 data-nosnippet>383</a>                // back is a quiet shrink-grow, no theatrics.
+<a href=#384 id=384 data-nosnippet>384</a>                </span>fold_animation: CardFoldAnimation::Spin,
+<a href=#385 id=385 data-nosnippet>385</a>                unfold_animation: <span class="prelude-val">Some</span>(CardFoldAnimation::Shrink),
+<a href=#386 id=386 data-nosnippet>386</a>                animation_speed_ms: <span class="number">800</span>,
+<a href=#387 id=387 data-nosnippet>387</a>                resizable: <span class="bool-val">true</span>,
+<a href=#388 id=388 data-nosnippet>388</a>                rotate_grip: <span class="bool-val">true</span>,
+<a href=#389 id=389 data-nosnippet>389</a>                closable: <span class="bool-val">true</span>,
+<a href=#390 id=390 data-nosnippet>390</a>                close_action: CardCloseAction::Hide,
+<a href=#391 id=391 data-nosnippet>391</a>                chrome_style: ChromeStyle::Adwaita,
+<a href=#392 id=392 data-nosnippet>392</a>                chrome: <span class="prelude-val">Some</span>(card_chrome(<span class="bool-val">true</span>)),
+<a href=#393 id=393 data-nosnippet>393</a>                ..Default::default()
+<a href=#394 id=394 data-nosnippet>394</a>            },
+<a href=#395 id=395 data-nosnippet>395</a>        );
+<a href=#396 id=396 data-nosnippet>396</a>
+<a href=#397 id=397 data-nosnippet>397</a>        <span class="comment">// Card layout: restore `gui-cards.toml` (or arrange the
+<a href=#398 id=398 data-nosnippet>398</a>        // default side-by-side), persist on geometry changes.
+<a href=#399 id=399 data-nosnippet>399</a>        </span><span class="kw">let </span>layout = card_layout::load_layout();
+<a href=#400 id=400 data-nosnippet>400</a>        <span class="comment">// The training card exists only in training mode - its saved
+<a href=#401 id=401 data-nosnippet>401</a>        // placement (if any) seeds the add/remove watcher.
+<a href=#402 id=402 data-nosnippet>402</a>        </span><span class="kw">let </span>training_placement = layout.as_ref().and_then(|layout| {
+<a href=#403 id=403 data-nosnippet>403</a>            layout
+<a href=#404 id=404 data-nosnippet>404</a>                .cards
+<a href=#405 id=405 data-nosnippet>405</a>                .iter()
+<a href=#406 id=406 data-nosnippet>406</a>                .find(|card| card.id == CardId::new(<span class="string">"training"</span>))
+<a href=#407 id=407 data-nosnippet>407</a>                .cloned()
+<a href=#408 id=408 data-nosnippet>408</a>        });
+<a href=#409 id=409 data-nosnippet>409</a>        <span class="kw">let </span>spell_training_placement = layout.as_ref().and_then(|layout| {
+<a href=#410 id=410 data-nosnippet>410</a>            layout
+<a href=#411 id=411 data-nosnippet>411</a>                .cards
+<a href=#412 id=412 data-nosnippet>412</a>                .iter()
+<a href=#413 id=413 data-nosnippet>413</a>                .find(|card| card.id == CardId::new(<span class="string">"spell-training"</span>))
+<a href=#414 id=414 data-nosnippet>414</a>                .cloned()
+<a href=#415 id=415 data-nosnippet>415</a>        });
+<a href=#416 id=416 data-nosnippet>416</a>        card_layout::wire_layout(<span class="kw-2">&amp;</span>board, layout);
+<a href=#417 id=417 data-nosnippet>417</a>        training_card::wire_training_card(
+<a href=#418 id=418 data-nosnippet>418</a>            <span class="kw-2">&amp;</span>board,
+<a href=#419 id=419 data-nosnippet>419</a>            <span class="kw-2">&amp;</span>state_app,
+<a href=#420 id=420 data-nosnippet>420</a>            <span class="kw-2">&amp;</span>profiles_dir_app,
+<a href=#421 id=421 data-nosnippet>421</a>            training_placement,
+<a href=#422 id=422 data-nosnippet>422</a>        );
+<a href=#423 id=423 data-nosnippet>423</a>        spell_training_card::wire_spell_training_card(<span class="kw-2">&amp;</span>board, <span class="kw-2">&amp;</span>state_app, spell_training_placement);
+<a href=#424 id=424 data-nosnippet>424</a>        <span class="comment">// Dead-zone ring menus: one `Annulus` card pinned around every
+<a href=#425 id=425 data-nosnippet>425</a>        // registered zone - zone-bound chrome, synced by the module's
+<a href=#426 id=426 data-nosnippet>426</a>        // own tick. Cards start hidden; the visualization card's
+<a href=#427 id=427 data-nosnippet>427</a>        // dead-zones switch or a roster row toggle opens them.
+<a href=#428 id=428 data-nosnippet>428</a>        </span>dead_zone_ring::spawn_dead_zone_rings(<span class="kw-2">&amp;</span>board, <span class="kw-2">&amp;</span>state_app, ring_visibility);
+<a href=#429 id=429 data-nosnippet>429</a>
+<a href=#430 id=430 data-nosnippet>430</a>        <span class="comment">// Initially only the menu is open (GUI.md): every other card
+<a href=#431 id=431 data-nosnippet>431</a>        // starts hidden and is opened via the menu's toggle list.
+<a href=#432 id=432 data-nosnippet>432</a>        </span><span class="kw">for </span>card <span class="kw">in </span>board.cards() {
+<a href=#433 id=433 data-nosnippet>433</a>            <span class="kw">if </span>card.id() != CardId::new(menu_card::MENU_CARD_ID) {
+<a href=#434 id=434 data-nosnippet>434</a>                <span class="kw">let _ </span>= board.set_card_visible(<span class="kw-2">&amp;</span>card.id(), <span class="bool-val">false</span>);
+<a href=#435 id=435 data-nosnippet>435</a>            }
+<a href=#436 id=436 data-nosnippet>436</a>        }
+<a href=#437 id=437 data-nosnippet>437</a>
+<a href=#438 id=438 data-nosnippet>438</a>        <span class="comment">// Workaround for floating-board &lt;= `beae534`: a card's
+<a href=#439 id=439 data-nosnippet>439</a>        // silhouette stage does not expand vertically. Folded, the
+<a href=#440 id=440 data-nosnippet>440</a>        // hidden content collapses the stage's measure to zero, so
+<a href=#441 id=441 data-nosnippet>441</a>        // the stage sits 0 px high at the top of the pinned card and
+<a href=#442 id=442 data-nosnippet>442</a>        // the centered folded pane overflows the card's top edge -
+<a href=#443 id=443 data-nosnippet>443</a>        // the upper half of the FAB clips away. Expanding the stage
+<a href=#444 id=444 data-nosnippet>444</a>        // fills the card box and centers the pane correctly. Drop
+<a href=#445 id=445 data-nosnippet>445</a>        // this pass once the dep carries the upstream fix
+<a href=#446 id=446 data-nosnippet>446</a>        // (`stage.set_vexpand(true)` in `imp/card.rs`).
+<a href=#447 id=447 data-nosnippet>447</a>        </span><span class="kw">for </span>card <span class="kw">in </span>board.cards() {
+<a href=#448 id=448 data-nosnippet>448</a>            <span class="kw">let </span><span class="kw-2">mut </span>child = card.first_child();
+<a href=#449 id=449 data-nosnippet>449</a>            <span class="kw">while let </span><span class="prelude-val">Some</span>(widget) = child {
+<a href=#450 id=450 data-nosnippet>450</a>                <span class="kw">if </span>widget.type_().name() == <span class="string">"FloatingBoardSilhouetteStage" </span>{
+<a href=#451 id=451 data-nosnippet>451</a>                    widget.set_vexpand(<span class="bool-val">true</span>);
+<a href=#452 id=452 data-nosnippet>452</a>                    <span class="kw">break</span>;
+<a href=#453 id=453 data-nosnippet>453</a>                }
+<a href=#454 id=454 data-nosnippet>454</a>                child = widget.next_sibling();
+<a href=#455 id=455 data-nosnippet>455</a>            }
+<a href=#456 id=456 data-nosnippet>456</a>        }
 <a href=#457 id=457 data-nosnippet>457</a>
-<a href=#458 id=458 data-nosnippet>458</a>        <span class="kw">let </span>window = ApplicationWindow::builder()
-<a href=#459 id=459 data-nosnippet>459</a>            .application(app)
-<a href=#460 id=460 data-nosnippet>460</a>            .title(<span class="macro">fl!</span>(language_loader(), <span class="string">"window-title"</span>))
-<a href=#461 id=461 data-nosnippet>461</a>            .default_width(<span class="number">1600</span>)
-<a href=#462 id=462 data-nosnippet>462</a>            .default_height(<span class="number">1200</span>)
-<a href=#463 id=463 data-nosnippet>463</a>            .child(<span class="kw-2">&amp;</span>board)
-<a href=#464 id=464 data-nosnippet>464</a>            .build();
-<a href=#465 id=465 data-nosnippet>465</a>
-<a href=#466 id=466 data-nosnippet>466</a>        <span class="comment">// Input-region probe: a capture-phase legacy controller counts
-<a href=#467 id=467 data-nosnippet>467</a>        // every touch down the surface receives. The diagnostics merge
-<a href=#468 id=468 data-nosnippet>468</a>        // the counter so a dead card splits into "event never arrived"
-<a href=#469 id=469 data-nosnippet>469</a>        // (applied region wrong) vs "arrived but eaten" (gesture claim).
-<a href=#470 id=470 data-nosnippet>470</a>        </span><span class="kw">let </span>state_probe = state_app.clone();
-<a href=#471 id=471 data-nosnippet>471</a>        <span class="kw">let </span>window_probe = window.downgrade();
-<a href=#472 id=472 data-nosnippet>472</a>        <span class="kw">let </span>probe = EventControllerLegacy::new();
-<a href=#473 id=473 data-nosnippet>473</a>        probe.set_propagation_phase(PropagationPhase::Capture);
-<a href=#474 id=474 data-nosnippet>474</a>        probe.connect_event(<span class="kw">move </span>|<span class="kw">_</span>, event| {
-<a href=#475 id=475 data-nosnippet>475</a>            <span class="kw">let </span>event_type = event.event_type();
-<a href=#476 id=476 data-nosnippet>476</a>            <span class="kw">if let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state_probe.lock() {
-<a href=#477 id=477 data-nosnippet>477</a>                <span class="kw-2">*</span>s.event_counts.entry(<span class="macro">format!</span>(<span class="string">"{event_type:?}"</span>)).or_insert(<span class="number">0</span>) += <span class="number">1</span>;
-<a href=#478 id=478 data-nosnippet>478</a>                <span class="kw">if </span><span class="macro">matches!</span>(event_type, EventType::TouchBegin | EventType::ButtonPress) {
-<a href=#479 id=479 data-nosnippet>479</a>                    <span class="kw">let </span>(x, y) = event.position().unwrap_or_default();
-<a href=#480 id=480 data-nosnippet>480</a>                    s.last_event_position = <span class="prelude-val">Some</span>(Vec2::&lt;Pixels&gt;::new(x, y));
-<a href=#481 id=481 data-nosnippet>481</a>                }
-<a href=#482 id=482 data-nosnippet>482</a>            }
-<a href=#483 id=483 data-nosnippet>483</a>            <span class="kw">if </span><span class="macro">matches!</span>(event_type, EventType::TouchBegin | EventType::ButtonPress)
-<a href=#484 id=484 data-nosnippet>484</a>                &amp;&amp; <span class="kw">let </span><span class="prelude-val">Some</span>(window) = window_probe.upgrade()
-<a href=#485 id=485 data-nosnippet>485</a>            {
-<a href=#486 id=486 data-nosnippet>486</a>                <span class="kw">let </span>(x, y) = event.position().unwrap_or_default();
-<a href=#487 id=487 data-nosnippet>487</a>                <span class="kw">let </span>picked = window.pick(
-<a href=#488 id=488 data-nosnippet>488</a>                    x,
-<a href=#489 id=489 data-nosnippet>489</a>                    y,
-<a href=#490 id=490 data-nosnippet>490</a>                    gtk4::PickFlags::DEFAULT | gtk4::PickFlags::INSENSITIVE,
-<a href=#491 id=491 data-nosnippet>491</a>                );
-<a href=#492 id=492 data-nosnippet>492</a>                <span class="kw">let </span><span class="kw-2">mut </span>ancestry = Vec::new();
-<a href=#493 id=493 data-nosnippet>493</a>                <span class="kw">let </span><span class="kw-2">mut </span>current = picked.clone();
-<a href=#494 id=494 data-nosnippet>494</a>                <span class="kw">while let </span><span class="prelude-val">Some</span>(widget) = current {
-<a href=#495 id=495 data-nosnippet>495</a>                    ancestry.push(<span class="macro">format!</span>(
-<a href=#496 id=496 data-nosnippet>496</a>                        <span class="string">"{}(mapped:{},sensitive:{},can_target:{})"</span>,
-<a href=#497 id=497 data-nosnippet>497</a>                        widget.type_().name(),
-<a href=#498 id=498 data-nosnippet>498</a>                        widget.is_mapped(),
-<a href=#499 id=499 data-nosnippet>499</a>                        widget.is_sensitive(),
-<a href=#500 id=500 data-nosnippet>500</a>                        widget.can_target()
-<a href=#501 id=501 data-nosnippet>501</a>                    ));
-<a href=#502 id=502 data-nosnippet>502</a>                    current = widget.parent();
-<a href=#503 id=503 data-nosnippet>503</a>                }
-<a href=#504 id=504 data-nosnippet>504</a>                <span class="macro">debug!</span>(
-<a href=#505 id=505 data-nosnippet>505</a>                    event = <span class="question-mark">?</span>event_type,
-<a href=#506 id=506 data-nosnippet>506</a>                    x,
-<a href=#507 id=507 data-nosnippet>507</a>                    y,
-<a href=#508 id=508 data-nosnippet>508</a>                    picked = <span class="question-mark">?</span>picked.map(|w| w.type_().name().to_string()),
-<a href=#509 id=509 data-nosnippet>509</a>                    ancestry = %ancestry.join(<span class="string">" &lt;- "</span>),
-<a href=#510 id=510 data-nosnippet>510</a>                    <span class="string">"pick diagnostic"
-<a href=#511 id=511 data-nosnippet>511</a>                </span>);
-<a href=#512 id=512 data-nosnippet>512</a>            }
-<a href=#513 id=513 data-nosnippet>513</a>            Propagation::Proceed
-<a href=#514 id=514 data-nosnippet>514</a>        });
-<a href=#515 id=515 data-nosnippet>515</a>        window.add_controller(probe);
-<a href=#516 id=516 data-nosnippet>516</a>
-<a href=#517 id=517 data-nosnippet>517</a>        <span class="comment">// `--touch-passthrough` puts the window into the layer-shell
-<a href=#518 id=518 data-nosnippet>518</a>        // Overlay layer: a toplevel loses stacking when the
-<a href=#519 id=519 data-nosnippet>519</a>        // through-click focuses the window beneath (GNOME), and GTK4
-<a href=#520 id=520 data-nosnippet>520</a>        // has no `keep_above`. Must run before `present`; runtime
-<a href=#521 id=521 data-nosnippet>521</a>        // toggles only adjust the input region. `init_layer_shell`
-<a href=#522 id=522 data-nosnippet>522</a>        // degrades to a regular toplevel when the protocol is missing
-<a href=#523 id=523 data-nosnippet>523</a>        // - logging makes the fallback visible on remote machines.
-<a href=#524 id=524 data-nosnippet>524</a>        </span><span class="kw">if </span>options.touch_passthrough {
-<a href=#525 id=525 data-nosnippet>525</a>            <span class="kw">if </span>gtk4_layer_shell::is_supported() {
-<a href=#526 id=526 data-nosnippet>526</a>                <span class="macro">info!</span>(<span class="string">"layer-shell overlay enabled (touch passthrough)"</span>);
-<a href=#527 id=527 data-nosnippet>527</a>            } <span class="kw">else </span>{
-<a href=#528 id=528 data-nosnippet>528</a>                <span class="macro">warn!</span>(<span class="string">"layer-shell not supported - window stays a regular toplevel"</span>);
-<a href=#529 id=529 data-nosnippet>529</a>            }
-<a href=#530 id=530 data-nosnippet>530</a>
-<a href=#531 id=531 data-nosnippet>531</a>            window.init_layer_shell();
-<a href=#532 id=532 data-nosnippet>532</a>            window.set_layer(Layer::Overlay);
-<a href=#533 id=533 data-nosnippet>533</a>            window.set_anchor(Edge::Top, <span class="bool-val">true</span>);
-<a href=#534 id=534 data-nosnippet>534</a>            window.set_anchor(Edge::Bottom, <span class="bool-val">true</span>);
-<a href=#535 id=535 data-nosnippet>535</a>            window.set_anchor(Edge::Left, <span class="bool-val">true</span>);
-<a href=#536 id=536 data-nosnippet>536</a>            window.set_anchor(Edge::Right, <span class="bool-val">true</span>);
-<a href=#537 id=537 data-nosnippet>537</a>            <span class="comment">// -1 = ignore other layer surfaces' exclusive zones - the
-<a href=#538 id=538 data-nosnippet>538</a>            // surface spans edge-to-edge over bars/docks reserved by
-<a href=#539 id=539 data-nosnippet>539</a>            // other apps (e.g. waybar on the same Overlay layer).
-<a href=#540 id=540 data-nosnippet>540</a>            </span>window.set_exclusive_zone(-<span class="number">1</span>);
-<a href=#541 id=541 data-nosnippet>541</a>            <span class="comment">// Stable namespace so compositor rules can match the
-<a href=#542 id=542 data-nosnippet>542</a>            // surface (e.g. Hyprland `layerrule`).
-<a href=#543 id=543 data-nosnippet>543</a>            </span>window.set_namespace(<span class="prelude-val">Some</span>(<span class="string">"tangible-objects"</span>));
-<a href=#544 id=544 data-nosnippet>544</a>            window.set_keyboard_mode(KeyboardMode::None);
-<a href=#545 id=545 data-nosnippet>545</a>        }
-<a href=#546 id=546 data-nosnippet>546</a>
-<a href=#547 id=547 data-nosnippet>547</a>        <span class="comment">// Window background transparent so the canvas fill's alpha
-<a href=#548 id=548 data-nosnippet>548</a>        // (`background_alpha` toggle) actually shows the desktop
-<a href=#549 id=549 data-nosnippet>549</a>        // beneath - the theme paints the window background opaque by
-<a href=#550 id=550 data-nosnippet>550</a>        // default, covering the translucent cairo fill. Only the
-<a href=#551 id=551 data-nosnippet>551</a>        // window *background* is cleared; contents stay opaque.
-<a href=#552 id=552 data-nosnippet>552</a>        </span><span class="kw">let </span>provider = gtk4::CssProvider::new();
-<a href=#553 id=553 data-nosnippet>553</a>        <span class="comment">// `.round-button` turns the menu card's folded-content FAB into
-<a href=#554 id=554 data-nosnippet>554</a>        // a circle (same recipe as the floating-board demo). `.badge-fab`
-<a href=#555 id=555 data-nosnippet>555</a>        // is the thumb-sized variant for count badges: translucent
-<a href=#556 id=556 data-nosnippet>556</a>        // enough to keep the table scene readable underneath.
-<a href=#557 id=557 data-nosnippet>557</a>        </span>provider.load_from_string(
-<a href=#558 id=558 data-nosnippet>558</a>            <span class="string">"window { background-color: transparent; } \
-<a href=#559 id=559 data-nosnippet>559</a>             .round-button { border-radius: 50%; min-width: 46px; min-height: 46px; padding: 0; border: 1px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); } \
-<a href=#560 id=560 data-nosnippet>560</a>             .badge-fab { border-radius: 50%; min-width: 92px; min-height: 92px; padding: 0; \
-<a href=#561 id=561 data-nosnippet>561</a>             border: 2px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); } \
-<a href=#562 id=562 data-nosnippet>562</a>             .menu-group-header { font-size: 0.8em; font-weight: bold; opacity: 0.65; margin-top: 10px; margin-bottom: 2px; } \
-<a href=#563 id=563 data-nosnippet>563</a>             .menu-group-header:first-child { margin-top: 0; }"</span>,
-<a href=#564 id=564 data-nosnippet>564</a>        );
-<a href=#565 id=565 data-nosnippet>565</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(display) = Display::default() {
-<a href=#566 id=566 data-nosnippet>566</a>            gtk4::style_context_add_provider_for_display(
-<a href=#567 id=567 data-nosnippet>567</a>                <span class="kw-2">&amp;</span>display,
-<a href=#568 id=568 data-nosnippet>568</a>                <span class="kw-2">&amp;</span>provider,
-<a href=#569 id=569 data-nosnippet>569</a>                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
-<a href=#570 id=570 data-nosnippet>570</a>            );
-<a href=#571 id=571 data-nosnippet>571</a>        }
-<a href=#572 id=572 data-nosnippet>572</a>
-<a href=#573 id=573 data-nosnippet>573</a>        window.fullscreen();
-<a href=#574 id=574 data-nosnippet>574</a>        window.set_visible(visible_app);
-<a href=#575 id=575 data-nosnippet>575</a>
-<a href=#576 id=576 data-nosnippet>576</a>        <span class="comment">// Canvas redraw ~30fps + visibility sync (SetGuiVisible):
-<a href=#577 id=577 data-nosnippet>577</a>        // repaint only when the painted scene actually changed (plus
-<a href=#578 id=578 data-nosnippet>578</a>        // the spell-match flash while it fades) - an idle table must
-<a href=#579 id=579 data-nosnippet>579</a>        // not burn a fullscreen repaint on every tick. The hot
-<a href=#580 id=580 data-nosnippet>580</a>        // channels compare each tick; the `Debug`-formatted cold
-<a href=#581 id=581 data-nosnippet>581</a>        // fields only every 4th (the overlay state they cover
-<a href=#582 id=582 data-nosnippet>582</a>        // tolerates a sub-second repaint lag).
-<a href=#583 id=583 data-nosnippet>583</a>        </span><span class="kw">let </span>state_tick = state_app.clone();
-<a href=#584 id=584 data-nosnippet>584</a>        <span class="kw">let </span>da_tick = drawing_area.clone();
-<a href=#585 id=585 data-nosnippet>585</a>        <span class="kw">let </span>win_tick = window.clone();
-<a href=#586 id=586 data-nosnippet>586</a>        <span class="kw">let </span><span class="kw-2">mut </span>last_hot = <span class="number">0u64</span>;
-<a href=#587 id=587 data-nosnippet>587</a>        <span class="kw">let </span><span class="kw-2">mut </span>last_cold = <span class="number">0u64</span>;
-<a href=#588 id=588 data-nosnippet>588</a>        <span class="kw">let </span><span class="kw-2">mut </span>ticks = <span class="number">0u64</span>;
-<a href=#589 id=589 data-nosnippet>589</a>        gtk4::glib::timeout_add_local(Duration::from_millis(<span class="number">33</span>), <span class="kw">move </span>|| {
-<a href=#590 id=590 data-nosnippet>590</a>            ticks = ticks.wrapping_add(<span class="number">1</span>);
-<a href=#591 id=591 data-nosnippet>591</a>            <span class="kw">let </span>(visible, hot, cold, flash) = state_tick
-<a href=#592 id=592 data-nosnippet>592</a>                .lock()
-<a href=#593 id=593 data-nosnippet>593</a>                .map(|s| {
-<a href=#594 id=594 data-nosnippet>594</a>                    (
-<a href=#595 id=595 data-nosnippet>595</a>                        s.visible,
-<a href=#596 id=596 data-nosnippet>596</a>                        s.hot_signature(),
-<a href=#597 id=597 data-nosnippet>597</a>                        ticks.is_multiple_of(<span class="number">4</span>).then(|| s.cold_signature()),
-<a href=#598 id=598 data-nosnippet>598</a>                        s.spell_flash_active(),
-<a href=#599 id=599 data-nosnippet>599</a>                    )
-<a href=#600 id=600 data-nosnippet>600</a>                })
-<a href=#601 id=601 data-nosnippet>601</a>                .unwrap_or_default();
-<a href=#602 id=602 data-nosnippet>602</a>            <span class="kw">if </span>win_tick.is_visible() != visible {
-<a href=#603 id=603 data-nosnippet>603</a>                win_tick.set_visible(visible);
-<a href=#604 id=604 data-nosnippet>604</a>            }
-<a href=#605 id=605 data-nosnippet>605</a>            <span class="kw">let </span><span class="kw-2">mut </span>changed = hot != last_hot;
-<a href=#606 id=606 data-nosnippet>606</a>            last_hot = hot;
-<a href=#607 id=607 data-nosnippet>607</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(cold) = cold {
-<a href=#608 id=608 data-nosnippet>608</a>                changed = changed || cold != last_cold;
-<a href=#609 id=609 data-nosnippet>609</a>                last_cold = cold;
-<a href=#610 id=610 data-nosnippet>610</a>            }
-<a href=#611 id=611 data-nosnippet>611</a>            <span class="kw">if </span>flash || changed {
-<a href=#612 id=612 data-nosnippet>612</a>                da_tick.queue_draw();
-<a href=#613 id=613 data-nosnippet>613</a>            }
-<a href=#614 id=614 data-nosnippet>614</a>            ControlFlow::Continue
-<a href=#615 id=615 data-nosnippet>615</a>        });
-<a href=#616 id=616 data-nosnippet>616</a>
-<a href=#617 id=617 data-nosnippet>617</a>        <span class="comment">// Escape exits fullscreen.
-<a href=#618 id=618 data-nosnippet>618</a>        </span><span class="kw">let </span>key_controller = EventControllerKey::new();
-<a href=#619 id=619 data-nosnippet>619</a>        key_controller.connect_key_pressed(|<span class="kw">_</span>, keyval, <span class="kw">_</span>, <span class="kw">_</span>| {
-<a href=#620 id=620 data-nosnippet>620</a>            <span class="kw">if </span>keyval == Key::Escape {
-<a href=#621 id=621 data-nosnippet>621</a>                std::process::exit(<span class="number">0</span>);
-<a href=#622 id=622 data-nosnippet>622</a>            }
-<a href=#623 id=623 data-nosnippet>623</a>            Propagation::Proceed
-<a href=#624 id=624 data-nosnippet>624</a>        });
-<a href=#625 id=625 data-nosnippet>625</a>        window.add_controller(key_controller);
-<a href=#626 id=626 data-nosnippet>626</a>    });
-<a href=#627 id=627 data-nosnippet>627</a>
-<a href=#628 id=628 data-nosnippet>628</a>    <span class="comment">// `run()` would hand `std::env::args` to `g_application_run` - GTK
-<a href=#629 id=629 data-nosnippet>629</a>    // would reject daemon flags like `--gui`/`--device` as unknown
-<a href=#630 id=630 data-nosnippet>630</a>    // options ("Unbekannte Option"), so only argv[0] is passed.
-<a href=#631 id=631 data-nosnippet>631</a>    </span>app.run_with_args(<span class="kw-2">&amp;</span>[<span class="string">"tangible-objects"</span>]);
-<a href=#632 id=632 data-nosnippet>632</a>}
+<a href=#458 id=458 data-nosnippet>458</a>        <span class="comment">// Touch passthrough: input reaches the cards; everything else
+<a href=#459 id=459 data-nosnippet>459</a>        // falls through to the desktop.
+<a href=#460 id=460 data-nosnippet>460</a>        </span>passthrough::wire_passthrough(<span class="kw-2">&amp;</span>board, <span class="kw-2">&amp;</span>state_app);
+<a href=#461 id=461 data-nosnippet>461</a>
+<a href=#462 id=462 data-nosnippet>462</a>        <span class="kw">let </span>window = ApplicationWindow::builder()
+<a href=#463 id=463 data-nosnippet>463</a>            .application(app)
+<a href=#464 id=464 data-nosnippet>464</a>            .title(<span class="macro">fl!</span>(language_loader(), <span class="string">"window-title"</span>))
+<a href=#465 id=465 data-nosnippet>465</a>            .default_width(<span class="number">1600</span>)
+<a href=#466 id=466 data-nosnippet>466</a>            .default_height(<span class="number">1200</span>)
+<a href=#467 id=467 data-nosnippet>467</a>            .child(<span class="kw-2">&amp;</span>board)
+<a href=#468 id=468 data-nosnippet>468</a>            .build();
+<a href=#469 id=469 data-nosnippet>469</a>
+<a href=#470 id=470 data-nosnippet>470</a>        <span class="comment">// Input-region probe: a capture-phase legacy controller counts
+<a href=#471 id=471 data-nosnippet>471</a>        // every touch down the surface receives. The diagnostics merge
+<a href=#472 id=472 data-nosnippet>472</a>        // the counter so a dead card splits into "event never arrived"
+<a href=#473 id=473 data-nosnippet>473</a>        // (applied region wrong) vs "arrived but eaten" (gesture claim).
+<a href=#474 id=474 data-nosnippet>474</a>        </span><span class="kw">let </span>state_probe = state_app.clone();
+<a href=#475 id=475 data-nosnippet>475</a>        <span class="kw">let </span>window_probe = window.downgrade();
+<a href=#476 id=476 data-nosnippet>476</a>        <span class="kw">let </span>probe = EventControllerLegacy::new();
+<a href=#477 id=477 data-nosnippet>477</a>        probe.set_propagation_phase(PropagationPhase::Capture);
+<a href=#478 id=478 data-nosnippet>478</a>        probe.connect_event(<span class="kw">move </span>|<span class="kw">_</span>, event| {
+<a href=#479 id=479 data-nosnippet>479</a>            <span class="kw">let </span>event_type = event.event_type();
+<a href=#480 id=480 data-nosnippet>480</a>            <span class="kw">if let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state_probe.lock() {
+<a href=#481 id=481 data-nosnippet>481</a>                <span class="kw-2">*</span>s.event_counts.entry(<span class="macro">format!</span>(<span class="string">"{event_type:?}"</span>)).or_insert(<span class="number">0</span>) += <span class="number">1</span>;
+<a href=#482 id=482 data-nosnippet>482</a>                <span class="kw">if </span><span class="macro">matches!</span>(event_type, EventType::TouchBegin | EventType::ButtonPress) {
+<a href=#483 id=483 data-nosnippet>483</a>                    <span class="kw">let </span>(x, y) = event.position().unwrap_or_default();
+<a href=#484 id=484 data-nosnippet>484</a>                    s.last_event_position = <span class="prelude-val">Some</span>(Vec2::&lt;Pixels&gt;::new(x, y));
+<a href=#485 id=485 data-nosnippet>485</a>                }
+<a href=#486 id=486 data-nosnippet>486</a>            }
+<a href=#487 id=487 data-nosnippet>487</a>            <span class="kw">if </span><span class="macro">matches!</span>(event_type, EventType::TouchBegin | EventType::ButtonPress)
+<a href=#488 id=488 data-nosnippet>488</a>                &amp;&amp; <span class="kw">let </span><span class="prelude-val">Some</span>(window) = window_probe.upgrade()
+<a href=#489 id=489 data-nosnippet>489</a>            {
+<a href=#490 id=490 data-nosnippet>490</a>                <span class="kw">let </span>(x, y) = event.position().unwrap_or_default();
+<a href=#491 id=491 data-nosnippet>491</a>                <span class="kw">let </span>picked = window.pick(
+<a href=#492 id=492 data-nosnippet>492</a>                    x,
+<a href=#493 id=493 data-nosnippet>493</a>                    y,
+<a href=#494 id=494 data-nosnippet>494</a>                    gtk4::PickFlags::DEFAULT | gtk4::PickFlags::INSENSITIVE,
+<a href=#495 id=495 data-nosnippet>495</a>                );
+<a href=#496 id=496 data-nosnippet>496</a>                <span class="kw">let </span><span class="kw-2">mut </span>ancestry = Vec::new();
+<a href=#497 id=497 data-nosnippet>497</a>                <span class="kw">let </span><span class="kw-2">mut </span>current = picked.clone();
+<a href=#498 id=498 data-nosnippet>498</a>                <span class="kw">while let </span><span class="prelude-val">Some</span>(widget) = current {
+<a href=#499 id=499 data-nosnippet>499</a>                    ancestry.push(<span class="macro">format!</span>(
+<a href=#500 id=500 data-nosnippet>500</a>                        <span class="string">"{}(mapped:{},sensitive:{},can_target:{})"</span>,
+<a href=#501 id=501 data-nosnippet>501</a>                        widget.type_().name(),
+<a href=#502 id=502 data-nosnippet>502</a>                        widget.is_mapped(),
+<a href=#503 id=503 data-nosnippet>503</a>                        widget.is_sensitive(),
+<a href=#504 id=504 data-nosnippet>504</a>                        widget.can_target()
+<a href=#505 id=505 data-nosnippet>505</a>                    ));
+<a href=#506 id=506 data-nosnippet>506</a>                    current = widget.parent();
+<a href=#507 id=507 data-nosnippet>507</a>                }
+<a href=#508 id=508 data-nosnippet>508</a>                <span class="macro">debug!</span>(
+<a href=#509 id=509 data-nosnippet>509</a>                    event = <span class="question-mark">?</span>event_type,
+<a href=#510 id=510 data-nosnippet>510</a>                    x,
+<a href=#511 id=511 data-nosnippet>511</a>                    y,
+<a href=#512 id=512 data-nosnippet>512</a>                    picked = <span class="question-mark">?</span>picked.map(|w| w.type_().name().to_string()),
+<a href=#513 id=513 data-nosnippet>513</a>                    ancestry = %ancestry.join(<span class="string">" &lt;- "</span>),
+<a href=#514 id=514 data-nosnippet>514</a>                    <span class="string">"pick diagnostic"
+<a href=#515 id=515 data-nosnippet>515</a>                </span>);
+<a href=#516 id=516 data-nosnippet>516</a>            }
+<a href=#517 id=517 data-nosnippet>517</a>            Propagation::Proceed
+<a href=#518 id=518 data-nosnippet>518</a>        });
+<a href=#519 id=519 data-nosnippet>519</a>        window.add_controller(probe);
+<a href=#520 id=520 data-nosnippet>520</a>
+<a href=#521 id=521 data-nosnippet>521</a>        <span class="comment">// `--touch-passthrough` puts the window into the layer-shell
+<a href=#522 id=522 data-nosnippet>522</a>        // Overlay layer: a toplevel loses stacking when the
+<a href=#523 id=523 data-nosnippet>523</a>        // through-click focuses the window beneath (GNOME), and GTK4
+<a href=#524 id=524 data-nosnippet>524</a>        // has no `keep_above`. Must run before `present`; runtime
+<a href=#525 id=525 data-nosnippet>525</a>        // toggles only adjust the input region. `init_layer_shell`
+<a href=#526 id=526 data-nosnippet>526</a>        // degrades to a regular toplevel when the protocol is missing
+<a href=#527 id=527 data-nosnippet>527</a>        // - logging makes the fallback visible on remote machines.
+<a href=#528 id=528 data-nosnippet>528</a>        </span><span class="kw">if </span>options.touch_passthrough {
+<a href=#529 id=529 data-nosnippet>529</a>            <span class="kw">if </span>gtk4_layer_shell::is_supported() {
+<a href=#530 id=530 data-nosnippet>530</a>                <span class="macro">info!</span>(<span class="string">"layer-shell overlay enabled (touch passthrough)"</span>);
+<a href=#531 id=531 data-nosnippet>531</a>            } <span class="kw">else </span>{
+<a href=#532 id=532 data-nosnippet>532</a>                <span class="macro">warn!</span>(<span class="string">"layer-shell not supported - window stays a regular toplevel"</span>);
+<a href=#533 id=533 data-nosnippet>533</a>            }
+<a href=#534 id=534 data-nosnippet>534</a>
+<a href=#535 id=535 data-nosnippet>535</a>            window.init_layer_shell();
+<a href=#536 id=536 data-nosnippet>536</a>            window.set_layer(Layer::Overlay);
+<a href=#537 id=537 data-nosnippet>537</a>            window.set_anchor(Edge::Top, <span class="bool-val">true</span>);
+<a href=#538 id=538 data-nosnippet>538</a>            window.set_anchor(Edge::Bottom, <span class="bool-val">true</span>);
+<a href=#539 id=539 data-nosnippet>539</a>            window.set_anchor(Edge::Left, <span class="bool-val">true</span>);
+<a href=#540 id=540 data-nosnippet>540</a>            window.set_anchor(Edge::Right, <span class="bool-val">true</span>);
+<a href=#541 id=541 data-nosnippet>541</a>            <span class="comment">// -1 = ignore other layer surfaces' exclusive zones - the
+<a href=#542 id=542 data-nosnippet>542</a>            // surface spans edge-to-edge over bars/docks reserved by
+<a href=#543 id=543 data-nosnippet>543</a>            // other apps (e.g. waybar on the same Overlay layer).
+<a href=#544 id=544 data-nosnippet>544</a>            </span>window.set_exclusive_zone(-<span class="number">1</span>);
+<a href=#545 id=545 data-nosnippet>545</a>            <span class="comment">// Stable namespace so compositor rules can match the
+<a href=#546 id=546 data-nosnippet>546</a>            // surface (e.g. Hyprland `layerrule`).
+<a href=#547 id=547 data-nosnippet>547</a>            </span>window.set_namespace(<span class="prelude-val">Some</span>(<span class="string">"tangible-objects"</span>));
+<a href=#548 id=548 data-nosnippet>548</a>            window.set_keyboard_mode(KeyboardMode::None);
+<a href=#549 id=549 data-nosnippet>549</a>        }
+<a href=#550 id=550 data-nosnippet>550</a>
+<a href=#551 id=551 data-nosnippet>551</a>        <span class="comment">// Window background transparent so the canvas fill's alpha
+<a href=#552 id=552 data-nosnippet>552</a>        // (`background_alpha` toggle) actually shows the desktop
+<a href=#553 id=553 data-nosnippet>553</a>        // beneath - the theme paints the window background opaque by
+<a href=#554 id=554 data-nosnippet>554</a>        // default, covering the translucent cairo fill. Only the
+<a href=#555 id=555 data-nosnippet>555</a>        // window *background* is cleared; contents stay opaque.
+<a href=#556 id=556 data-nosnippet>556</a>        </span><span class="kw">let </span>provider = gtk4::CssProvider::new();
+<a href=#557 id=557 data-nosnippet>557</a>        <span class="comment">// `.round-button` turns the menu card's folded-content FAB into
+<a href=#558 id=558 data-nosnippet>558</a>        // a circle (same recipe as the floating-board demo). `.badge-fab`
+<a href=#559 id=559 data-nosnippet>559</a>        // is the thumb-sized variant for count badges: translucent
+<a href=#560 id=560 data-nosnippet>560</a>        // enough to keep the table scene readable underneath.
+<a href=#561 id=561 data-nosnippet>561</a>        </span>provider.load_from_string(
+<a href=#562 id=562 data-nosnippet>562</a>            <span class="string">"window { background-color: transparent; } \
+<a href=#563 id=563 data-nosnippet>563</a>             .round-button { border-radius: 50%; min-width: 46px; min-height: 46px; padding: 0; border: 1px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); } \
+<a href=#564 id=564 data-nosnippet>564</a>             .badge-fab { border-radius: 50%; min-width: 92px; min-height: 92px; padding: 0; \
+<a href=#565 id=565 data-nosnippet>565</a>             border: 2px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); } \
+<a href=#566 id=566 data-nosnippet>566</a>             .menu-group-header { font-size: 0.8em; font-weight: bold; opacity: 0.65; margin-top: 10px; margin-bottom: 2px; } \
+<a href=#567 id=567 data-nosnippet>567</a>             .menu-group-header:first-child { margin-top: 0; }"</span>,
+<a href=#568 id=568 data-nosnippet>568</a>        );
+<a href=#569 id=569 data-nosnippet>569</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(display) = Display::default() {
+<a href=#570 id=570 data-nosnippet>570</a>            gtk4::style_context_add_provider_for_display(
+<a href=#571 id=571 data-nosnippet>571</a>                <span class="kw-2">&amp;</span>display,
+<a href=#572 id=572 data-nosnippet>572</a>                <span class="kw-2">&amp;</span>provider,
+<a href=#573 id=573 data-nosnippet>573</a>                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+<a href=#574 id=574 data-nosnippet>574</a>            );
+<a href=#575 id=575 data-nosnippet>575</a>        }
+<a href=#576 id=576 data-nosnippet>576</a>
+<a href=#577 id=577 data-nosnippet>577</a>        window.fullscreen();
+<a href=#578 id=578 data-nosnippet>578</a>        window.set_visible(visible_app);
+<a href=#579 id=579 data-nosnippet>579</a>
+<a href=#580 id=580 data-nosnippet>580</a>        <span class="comment">// Canvas redraw ~30fps + visibility sync (SetGuiVisible):
+<a href=#581 id=581 data-nosnippet>581</a>        // repaint only when the painted scene actually changed (plus
+<a href=#582 id=582 data-nosnippet>582</a>        // the spell-match flash while it fades) - an idle table must
+<a href=#583 id=583 data-nosnippet>583</a>        // not burn a fullscreen repaint on every tick. The hot
+<a href=#584 id=584 data-nosnippet>584</a>        // channels compare each tick; the `Debug`-formatted cold
+<a href=#585 id=585 data-nosnippet>585</a>        // fields only every 4th (the overlay state they cover
+<a href=#586 id=586 data-nosnippet>586</a>        // tolerates a sub-second repaint lag).
+<a href=#587 id=587 data-nosnippet>587</a>        </span><span class="kw">let </span>state_tick = state_app.clone();
+<a href=#588 id=588 data-nosnippet>588</a>        <span class="kw">let </span>da_tick = drawing_area.clone();
+<a href=#589 id=589 data-nosnippet>589</a>        <span class="kw">let </span>win_tick = window.clone();
+<a href=#590 id=590 data-nosnippet>590</a>        <span class="kw">let </span><span class="kw-2">mut </span>last_hot = <span class="number">0u64</span>;
+<a href=#591 id=591 data-nosnippet>591</a>        <span class="kw">let </span><span class="kw-2">mut </span>last_cold = <span class="number">0u64</span>;
+<a href=#592 id=592 data-nosnippet>592</a>        <span class="kw">let </span><span class="kw-2">mut </span>ticks = <span class="number">0u64</span>;
+<a href=#593 id=593 data-nosnippet>593</a>        gtk4::glib::timeout_add_local(Duration::from_millis(<span class="number">33</span>), <span class="kw">move </span>|| {
+<a href=#594 id=594 data-nosnippet>594</a>            ticks = ticks.wrapping_add(<span class="number">1</span>);
+<a href=#595 id=595 data-nosnippet>595</a>            <span class="kw">let </span>(visible, hot, cold, flash) = state_tick
+<a href=#596 id=596 data-nosnippet>596</a>                .lock()
+<a href=#597 id=597 data-nosnippet>597</a>                .map(|s| {
+<a href=#598 id=598 data-nosnippet>598</a>                    (
+<a href=#599 id=599 data-nosnippet>599</a>                        s.visible,
+<a href=#600 id=600 data-nosnippet>600</a>                        s.hot_signature(),
+<a href=#601 id=601 data-nosnippet>601</a>                        ticks.is_multiple_of(<span class="number">4</span>).then(|| s.cold_signature()),
+<a href=#602 id=602 data-nosnippet>602</a>                        s.spell_flash_active(),
+<a href=#603 id=603 data-nosnippet>603</a>                    )
+<a href=#604 id=604 data-nosnippet>604</a>                })
+<a href=#605 id=605 data-nosnippet>605</a>                .unwrap_or_default();
+<a href=#606 id=606 data-nosnippet>606</a>            <span class="kw">if </span>win_tick.is_visible() != visible {
+<a href=#607 id=607 data-nosnippet>607</a>                win_tick.set_visible(visible);
+<a href=#608 id=608 data-nosnippet>608</a>            }
+<a href=#609 id=609 data-nosnippet>609</a>            <span class="kw">let </span><span class="kw-2">mut </span>changed = hot != last_hot;
+<a href=#610 id=610 data-nosnippet>610</a>            last_hot = hot;
+<a href=#611 id=611 data-nosnippet>611</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(cold) = cold {
+<a href=#612 id=612 data-nosnippet>612</a>                changed = changed || cold != last_cold;
+<a href=#613 id=613 data-nosnippet>613</a>                last_cold = cold;
+<a href=#614 id=614 data-nosnippet>614</a>            }
+<a href=#615 id=615 data-nosnippet>615</a>            <span class="kw">if </span>flash || changed {
+<a href=#616 id=616 data-nosnippet>616</a>                da_tick.queue_draw();
+<a href=#617 id=617 data-nosnippet>617</a>            }
+<a href=#618 id=618 data-nosnippet>618</a>            ControlFlow::Continue
+<a href=#619 id=619 data-nosnippet>619</a>        });
+<a href=#620 id=620 data-nosnippet>620</a>
+<a href=#621 id=621 data-nosnippet>621</a>        <span class="comment">// Escape exits fullscreen.
+<a href=#622 id=622 data-nosnippet>622</a>        </span><span class="kw">let </span>key_controller = EventControllerKey::new();
+<a href=#623 id=623 data-nosnippet>623</a>        key_controller.connect_key_pressed(|<span class="kw">_</span>, keyval, <span class="kw">_</span>, <span class="kw">_</span>| {
+<a href=#624 id=624 data-nosnippet>624</a>            <span class="kw">if </span>keyval == Key::Escape {
+<a href=#625 id=625 data-nosnippet>625</a>                std::process::exit(<span class="number">0</span>);
+<a href=#626 id=626 data-nosnippet>626</a>            }
+<a href=#627 id=627 data-nosnippet>627</a>            Propagation::Proceed
+<a href=#628 id=628 data-nosnippet>628</a>        });
+<a href=#629 id=629 data-nosnippet>629</a>        window.add_controller(key_controller);
+<a href=#630 id=630 data-nosnippet>630</a>    });
+<a href=#631 id=631 data-nosnippet>631</a>
+<a href=#632 id=632 data-nosnippet>632</a>    <span class="comment">// `run()` would hand `std::env::args` to `g_application_run` - GTK
+<a href=#633 id=633 data-nosnippet>633</a>    // would reject daemon flags like `--gui`/`--device` as unknown
+<a href=#634 id=634 data-nosnippet>634</a>    // options ("Unbekannte Option"), so only argv[0] is passed.
+<a href=#635 id=635 data-nosnippet>635</a>    </span>app.run_with_args(<span class="kw-2">&amp;</span>[<span class="string">"tangible-objects"</span>]);
+<a href=#636 id=636 data-nosnippet>636</a>}
 </code></pre></div></section></main></body></html>
