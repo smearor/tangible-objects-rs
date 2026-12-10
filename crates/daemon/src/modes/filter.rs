@@ -1,24 +1,18 @@
 //! Filter-proxy mode (FILTER_PROXY_VIRTUAL.md).
 
-use std::collections::HashMap;
-use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
 use miette::IntoDiagnostic;
 use miette::Result;
 use tangible_objects_engine::Engine;
+use tangible_objects_engine::FilterProxy;
 use tangible_objects_engine::LegacyMode;
-use tangible_objects_engine::Pipeline;
 use tangible_objects_engine::SPELL_TRAINING_REPETITIONS;
 use tangible_objects_engine::TouchDevice;
-use tangible_objects_engine::VirtualTouchscreen;
-use tangible_objects_model::CompletionMode;
 use tangible_objects_model::FrameCount;
 use tangible_objects_model::PatternSet;
 use tangible_objects_model::RawEvent;
-use tangible_objects_model::SlotSet;
-use tangible_objects_model::StageName;
 use tangible_objects_runtime::ControlCommand;
 use tangible_objects_runtime::DeviceInfo;
 use tangible_objects_runtime::EngineRuntime;
@@ -27,6 +21,7 @@ use tangible_objects_runtime::ProfileInfo;
 
 use super::control::apply_registration;
 use super::control::spawn_interfaces;
+use super::control::sync_stages;
 use super::control::tick_spell_training;
 use super::control::tick_training;
 use super::interfaces::Interfaces;
@@ -88,7 +83,6 @@ pub fn run_filter(
     engine.set_hands(config.hands);
     engine.set_completion(config.completion);
 
-    let mut virtual_device = VirtualTouchscreen::create(device.inner()).into_diagnostic()?;
     // `--record <base>` starts the paired input/output capture at
     // startup; `StartRecording`/`StopRecording` control commands do
     // the same at runtime (MCP/GraphQL/D-Bus).
@@ -96,7 +90,7 @@ pub fn run_filter(
         .map(|base| ProxyRecording::start(base, device.name(), engine.calibration().as_ref(), None))
         .transpose()
         .into_diagnostic()?;
-    device.grab().into_diagnostic()?;
+    let mut proxy = FilterProxy::create(&mut device).into_diagnostic()?;
     info!("EVIOCGRAB active - all events flow through the proxy");
     info!("uinput clone created - tangibles are suppressed");
     info!("Ctrl+C to quit\n");
@@ -114,24 +108,23 @@ pub fn run_filter(
     runtime.set_device_info(DeviceInfo::of(device.name(), engine.calibration().as_ref()));
     runtime.set_recording_status(proxy_recording.as_ref().map(ProxyRecording::status));
 
-    let mut pipeline = Pipeline::new();
     // Edge ghosts leak to the virtual device unless suppressed - the
     // edge stage drops contacts inside the margin (the engine still
     // filters them from matching via `set_edge_margin` above).
     if let (Some(margin), Some(cal)) = (config.edge, calibration) {
-        pipeline.push_edge_stage(margin, cal.surface_region());
+        proxy.push_edge_stage(margin, cal.surface_region());
     }
     if !config.zones.is_empty() {
-        pipeline.push_zone_stage(config.zones.clone());
+        proxy.push_zone_stage(config.zones.clone());
         info!("zone masking: {} region(s)", config.zones.len());
     }
     // A stage exists per scope tagged on any pattern - lazily kept in
     // sync as registrations introduce new scope names.
-    sync_stages(&mut runtime, &mut pipeline, &engine);
+    sync_stages(&mut runtime, &mut proxy, &engine);
     // `suppress`-flagged field sets live in the pipeline's field stage.
-    pipeline.set_field_sets(engine.field_sets().to_vec());
+    proxy.set_field_sets(engine.field_sets().to_vec());
     if let Some(gate) = stability {
-        pipeline.set_mode(
+        proxy.set_mode(
             tangible_objects_model::FilterMode::default(),
             Some(gate),
             None,
@@ -139,7 +132,7 @@ pub fn run_filter(
         info!("stability gate: {gate} frames");
     }
     if let Some(legacy_mode) = legacy {
-        pipeline.set_legacy_mode(legacy_mode);
+        proxy.set_legacy_mode(legacy_mode);
         info!("legacy events (BTN_TOUCH/ABS_X/Y): {legacy_mode}");
     }
     let mut frame: u64 = 0;
@@ -161,7 +154,7 @@ pub fn run_filter(
                     stability,
                     stage,
                 } => {
-                    pipeline.set_mode(mode, stability, stage.as_ref());
+                    proxy.set_mode(mode, stability, stage.as_ref());
                     runtime.set_filter_mode(mode);
                     if let Some(frames) = stability {
                         runtime.set_filter_stability(frames);
@@ -178,18 +171,18 @@ pub fn run_filter(
                     info!(margin = %margin.as_f64(), "edge margin set");
                 }
                 ControlCommand::SetLegacyMode(mode) => {
-                    pipeline.set_legacy_mode(mode);
+                    proxy.set_legacy_mode(mode);
                     runtime.set_legacy_mode(mode);
                     info!(%mode, "legacy mode set");
                 }
                 ControlCommand::RegisterStage { name } => {
-                    if pipeline.register_stage(name.clone()) {
+                    if proxy.register_stage(name.clone()) {
                         info!(%name, "stage registered");
                         runtime.emit_lifecycle(LifecycleEvent::StageRegistered { name });
                     }
                 }
                 ControlCommand::UnregisterStage { name } => {
-                    if pipeline.unregister_stage(&name) {
+                    if proxy.unregister_stage(&name) {
                         info!(%name, "stage removed");
                         runtime.emit_lifecycle(LifecycleEvent::StageUnregistered { name });
                     }
@@ -262,8 +255,8 @@ pub fn run_filter(
                     apply_registration(&mut runtime, &mut engine, other);
                     // Registrations may introduce or retire scope names
                     // and field sets - keep the pipeline in sync.
-                    sync_stages(&mut runtime, &mut pipeline, &engine);
-                    pipeline.set_field_sets(engine.field_sets().to_vec());
+                    sync_stages(&mut runtime, &mut proxy, &engine);
+                    proxy.set_field_sets(engine.field_sets().to_vec());
                 }
             }
         }
@@ -300,7 +293,7 @@ pub fn run_filter(
                 recording.record_in(&raw);
             }
             let engine_frame = engine.process(&raw);
-            pipeline.push(raw);
+            proxy.push(raw);
             let Some(engine_frame) = engine_frame else {
                 continue;
             };
@@ -310,56 +303,25 @@ pub fn run_filter(
             // tangibles, metrics and the device calibration.
             runtime.publish(&engine_frame, engine.tracked());
 
-            // Exact matches always suppress; under CompletionMode::Exact a
-            // completed partial suppresses its matched *and* claimed slots.
-            // Scoped by stage: a match of a `stage = "x"` pattern feeds
-            // only that stage's classification (EVENT_PIPELINE.md).
-            let completion_exact = engine.completion().mode == CompletionMode::Exact;
-            let mut scoped: HashMap<Option<StageName>, SlotSet> = HashMap::new();
-            for matched in &engine_frame.matches {
-                if !matched.is_partial()
-                    || (completion_exact && !matched.claimed_indices.is_empty())
-                {
-                    let scope = engine
-                        .pattern(matched.pattern_id)
-                        .and_then(|pattern| pattern.stage.clone());
-                    scoped.entry(scope).or_default().extend(
-                        matched
-                            .all_indices()
-                            .map(|index| engine_frame.touches[index].slot),
-                    );
-                }
-            }
-            // Spell gesture contacts are withheld like matched
-            // tangible slots - a stroke in progress never reaches the
-            // virtual device (SPELLS.md's state-gated suppression).
-            scoped
-                .entry(None)
-                .or_default()
-                .extend(engine_frame.gesture_slots.iter().copied());
             // `suppress`-enabled field sets suppress via the pipeline's
             // field stage (SINGLE_CONTACT_FIELD.md) - the daemon merge is
             // gone.
-            let out = pipeline.finish_scoped(
-                &scoped,
-                (&engine_frame.touches).into(),
-                &engine_frame.consumed_slots,
-            );
-            virtual_device.emit(&out).into_diagnostic()?;
+            let out = proxy
+                .finish_frame(&engine, &engine_frame)
+                .into_diagnostic()?;
             if let Some(recording) = &mut proxy_recording {
                 recording.record_out(out.iter().map(RawEvent::from));
                 runtime.set_recording_status(Some(recording.status()));
             }
             // The real suppression view is the union across all pipeline
-            // stages - including the stateless edge/zone/field stages,
-            // which `scoped` alone does not cover.
-            let suppressed = pipeline.suppressed_slots().count();
+            // stages - including the stateless edge/zone/field stages.
+            let suppressed = proxy.suppressed_count();
 
             // A completed capture registers the profile persistently -
             // its stage scope may need the pipeline sync.
             tick_training(&mut runtime, &mut engine, &engine_frame.touches);
             tick_spell_training(&mut runtime, &mut engine);
-            sync_stages(&mut runtime, &mut pipeline, &engine);
+            sync_stages(&mut runtime, &mut proxy, &engine);
 
             let forwarded = engine_frame.touches.len().saturating_sub(suppressed);
             print!(
@@ -383,21 +345,4 @@ pub fn run_filter(
         error!(%error, "proxy recording could not be finalized");
     }
     Ok(())
-}
-
-/// Keeps the pipeline's tangible stages in sync with the engine's
-/// pattern scopes and reports the changes: a `stage = "name"` profile
-/// creates its stage (`StageRegistered`), a scope whose last pattern
-/// went away drops the stage with its hysteresis (`StageUnregistered`).
-fn sync_stages(runtime: &mut EngineRuntime, pipeline: &mut Pipeline, engine: &Engine) {
-    let scopes: HashSet<StageName> = engine.stage_scopes().cloned().collect();
-    let changes = pipeline.sync_scopes(&scopes);
-    for scope in changes.registered {
-        info!(%scope, "stage registered");
-        runtime.emit_lifecycle(LifecycleEvent::StageRegistered { name: scope });
-    }
-    for scope in changes.unregistered {
-        info!(%scope, "stage removed");
-        runtime.emit_lifecycle(LifecycleEvent::StageUnregistered { name: scope });
-    }
 }

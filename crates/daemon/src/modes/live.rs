@@ -116,7 +116,13 @@ pub fn run_live(
             break;
         }
         if ready == 0 {
-            drain_control_commands(&mut runtime, &mut recording, &mut engine, device.name());
+            drain_control_commands(
+                &mut runtime,
+                &mut recording,
+                &mut engine,
+                None,
+                device.name(),
+            );
             runtime.set_recording_status(recording.as_ref().map(status_of_session));
             runtime.publish_snapshot(engine.touches(), engine.tracked());
             continue;
@@ -142,7 +148,13 @@ pub fn run_live(
             if let Some(engine_frame) = engine_frame {
                 frame += 1;
                 runtime.publish(&engine_frame, engine.tracked());
-                drain_control_commands(&mut runtime, &mut recording, &mut engine, device.name());
+                drain_control_commands(
+                    &mut runtime,
+                    &mut recording,
+                    &mut engine,
+                    None,
+                    device.name(),
+                );
                 tick_training(&mut runtime, &mut engine, &engine_frame.touches);
                 tick_spell_training(&mut runtime, &mut engine);
 

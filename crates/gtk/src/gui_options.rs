@@ -3,6 +3,7 @@ use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FilterMode;
 
 use crate::BackgroundAlpha;
+use crate::ProxyOptions;
 
 /// Display-side options for [`crate::run_gui`] - window presentation,
 /// not detection behavior (`DetectionConfig` stays on the engine side).
@@ -59,4 +60,8 @@ pub struct GuiOptions {
     /// sees the move - sensor noise parked on a quantization
     /// boundary cannot flap the signature into per-frame repaints.
     pub signature_hysteresis: Millimeters,
+    /// Filter-proxy setup (`--filter --gui`): `Some` makes the device
+    /// loop grab the device and suppress tangible contacts on a uinput
+    /// clone while detection keeps the raw stream.
+    pub proxy: Option<ProxyOptions>,
 }

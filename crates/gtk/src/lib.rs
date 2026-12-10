@@ -33,6 +33,7 @@ mod parameters_card;
 mod passthrough;
 mod pattern_style;
 mod profiles_card;
+mod proxy_options;
 mod sankey;
 mod scene_palette;
 mod seats_card;
@@ -92,6 +93,7 @@ pub use gui_hooks::GuiHooks;
 pub use gui_mode::GuiMode;
 pub use gui_options::GuiOptions;
 pub use i18n::language_loader;
+pub use proxy_options::ProxyOptions;
 pub use shared_state::DEFAULT_SIGNATURE_HYSTERESIS;
 pub use shared_state::SharedState;
 
@@ -154,7 +156,7 @@ pub fn run_gui(
             patterns,
             state_clone,
             config,
-            options.rotation,
+            options,
             device_profiles_arc,
             hooks,
         );

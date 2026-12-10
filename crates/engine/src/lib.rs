@@ -24,6 +24,7 @@ pub use engine::RegistrationError;
 pub use engine::SPELL_TRAINING_REPETITIONS;
 pub use engine::TouchState;
 pub use engine::Tracker;
+pub use proxy::FilterProxy;
 pub use proxy::LegacyMode;
 pub use proxy::Pipeline;
 pub use proxy::ScopeChanges;

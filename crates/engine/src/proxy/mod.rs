@@ -7,6 +7,7 @@
 mod boundary;
 mod edge_stage;
 mod field_stage;
+mod filter_proxy;
 mod legacy_mode;
 mod pipeline;
 mod scope_changes;
@@ -18,6 +19,7 @@ mod tangible_stage;
 mod virtual_device;
 mod zone_stage;
 
+pub use filter_proxy::FilterProxy;
 pub use legacy_mode::LegacyMode;
 pub use pipeline::Pipeline;
 pub use scope_changes::ScopeChanges;

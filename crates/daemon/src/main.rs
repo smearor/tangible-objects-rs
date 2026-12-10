@@ -21,9 +21,13 @@ use miette::Result;
 use smearor_commons_daemon::ServiceUnit;
 use smearor_commons_geometry::Millimeters;
 use tangible_objects_engine::LegacyMode;
+#[cfg(feature = "gui")]
 use tangible_objects_gtk::BackgroundAlpha;
+#[cfg(feature = "gui")]
 use tangible_objects_gtk::GuiHooks;
+#[cfg(feature = "gui")]
 use tangible_objects_gtk::GuiOptions;
+#[cfg(feature = "gui")]
 use tangible_objects_gtk::run_gui;
 use tangible_objects_model::CompletionConfig;
 use tangible_objects_model::CompletionMode;
@@ -47,7 +51,8 @@ fn parse_legacy(value: &str) -> std::result::Result<LegacyMode, String> {
 ///
 /// Exactly one mode flag selects the action; all other options
 /// configure it. `--record` is ambiguous: alone it is a mode of its
-/// own, next to `--live`/`--replay` it is a modifier.
+/// own, next to `--live`/`--replay` it is a modifier. `--gui` combines
+/// with `--filter` for the full setup (proxy + visualization).
 #[derive(Parser)]
 #[command(name = "tangible-objects", version, about)]
 struct Cli {
@@ -63,11 +68,19 @@ struct Cli {
     /// Record and save a profile (requires --name)
     #[arg(long, group = "mode")]
     train: bool,
-    /// GTK fullscreen visualization (gui feature)
+    /// GTK fullscreen visualization (gui feature); combinable with
+    /// --filter to run the suppression proxy inside the GUI's device
+    /// loop (the documented "full setup")
     #[cfg(feature = "gui")]
-    #[arg(long, group = "mode")]
+    #[arg(long, conflicts_with_all = ["replay", "live", "list", "train", "analyze", "similarity", "export_dataset", "convert_device", "record"])]
     gui: bool,
-    /// Filter proxy: grab + uinput clone, tangibles suppressed
+    /// Start the GUI hidden (window stays closed until enabled via an
+    /// interface: set_gui_visible / setGuiVisible / set_gui_visible MCP)
+    #[cfg(feature = "gui")]
+    #[arg(long, requires = "gui")]
+    headless: bool,
+    /// Filter proxy: grab + uinput clone, tangibles suppressed;
+    /// combined with --gui the proxy runs inside the GUI's device loop
     #[arg(long, group = "mode")]
     filter: bool,
     /// Analyze a recording (phase 2+3)
@@ -313,6 +326,47 @@ fn main() -> Result<()> {
             cli.record_label.map(RecordLabel::new),
         );
     }
+    #[cfg(feature = "gui")]
+    if cli.gui {
+        // The GUI's device loop owns the engine; --filter adds the
+        // grab + uinput suppression surface to the same loop.
+        let dev = modes::resolve_device(cli.device, device_profiles)?;
+        return run_gui_mode(
+            &dev.to_string_lossy(),
+            cli.profiles.as_deref(),
+            device_profiles.map(PathBuf::from),
+            detection_config(completion()?)?,
+            GuiOptions {
+                visible: !cli.headless,
+                rotation: cli.display_rotation.unwrap_or_default(),
+                background_alpha: cli
+                    .background_alpha
+                    .map(BackgroundAlpha::from_percent)
+                    .unwrap_or_default(),
+                dead_zones_visible: cli.dead_zones_visible,
+                spells_visible: cli.spells_visible,
+                edge_margin_visible: cli.edge_margin_visible,
+                fields_visible: cli.fields_visible,
+                ruler_visible: cli.ruler_visible,
+                grid_visible: cli.grid_visible,
+                positions_visible: cli.positions_visible,
+                seats_visible: cli.seats_visible,
+                touch_passthrough: cli.touch_passthrough,
+                filter_mode: cli.filter_mode.unwrap_or_default(),
+                signature_hysteresis: cli
+                    .signature_hysteresis_mm
+                    .map(Millimeters::new)
+                    .unwrap_or(tangible_objects_gtk::DEFAULT_SIGNATURE_HYSTERESIS),
+                proxy: cli.filter.then(|| tangible_objects_gtk::ProxyOptions {
+                    stability: cli
+                        .stability_frames
+                        .map(tangible_objects_model::FrameCount::new),
+                    legacy: cli.legacy,
+                }),
+            },
+            interfaces()?,
+        );
+    }
     if cli.filter {
         // Filter proxy: grab the real device and re-emit non-tangible
         // events on a uinput clone (FILTER_PROXY_VIRTUAL.md).
@@ -343,41 +397,6 @@ fn main() -> Result<()> {
             cli.profiles.as_deref(),
             device_profiles,
             !cli.no_import_slots,
-        );
-    }
-    #[cfg(feature = "gui")]
-    if cli.gui {
-        let dev = cli.device.ok_or_else(|| {
-            miette::miette!("Usage: tangible-objects --gui --device /dev/input/eventX")
-        })?;
-        return run_gui_mode(
-            &dev,
-            cli.profiles.as_deref(),
-            device_profiles.map(PathBuf::from),
-            detection_config(completion()?)?,
-            GuiOptions {
-                visible: true,
-                rotation: cli.display_rotation.unwrap_or_default(),
-                background_alpha: cli
-                    .background_alpha
-                    .map(BackgroundAlpha::from_percent)
-                    .unwrap_or_default(),
-                dead_zones_visible: cli.dead_zones_visible,
-                spells_visible: cli.spells_visible,
-                edge_margin_visible: cli.edge_margin_visible,
-                fields_visible: cli.fields_visible,
-                ruler_visible: cli.ruler_visible,
-                grid_visible: cli.grid_visible,
-                positions_visible: cli.positions_visible,
-                seats_visible: cli.seats_visible,
-                touch_passthrough: cli.touch_passthrough,
-                filter_mode: cli.filter_mode.unwrap_or_default(),
-                signature_hysteresis: cli
-                    .signature_hysteresis_mm
-                    .map(Millimeters::new)
-                    .unwrap_or(tangible_objects_gtk::DEFAULT_SIGNATURE_HYSTERESIS),
-            },
-            interfaces()?,
         );
     }
     if cli.list {
@@ -419,13 +438,24 @@ fn main() -> Result<()> {
 /// Installs or removes the `tangible-objectsd` systemd user service -
 /// the daemon does not start on this path.
 ///
-/// The unit runs `--filter` with the auto-detected touchscreen.
-/// `Type=notify` and `WatchdogSec=30s` stay enabled: the filter loop
-/// feeds `sd_notify::PollWatchdog` per iteration and
-/// `spawn_interfaces` reports `READY=1` once the interfaces are up.
+/// The unit runs `--filter --gui --headless` with the auto-detected
+/// touchscreen: suppression + all interfaces up, window hidden until
+/// `set_gui_visible` is sent over GraphQL/D-Bus/MCP. `Type=notify` and
+/// `WatchdogSec=30s` stay enabled: the device loop feeds
+/// `sd_notify::PollWatchdog` per iteration and `spawn_interfaces`
+/// reports `READY=1` once the interfaces are up.
 fn run_service_action(action: ServiceAction) -> Result<()> {
     let mut unit = ServiceUnit::new("tangible-objectsd", "tangible objects detection daemon");
-    unit.exec_args = vec!["--filter".to_string()];
+    unit.exec_args = vec![
+        "--filter".to_string(),
+        "--gui".to_string(),
+        "--headless".to_string(),
+        "--dbus".to_string(),
+        "--graphql-listen".to_string(),
+        "0.0.0.0:8080".to_string(),
+        "--mcp-listen".to_string(),
+        "0.0.0.0:8090".to_string(),
+    ];
     // The filter proxy needs the physical device (input) and the
     // uinput clone - the groups the desktop user already holds
     // (docs/proxy/SETUP.md).
@@ -457,10 +487,16 @@ fn run_gui_mode(
     // exits the process on SIGTERM/SIGINT after sending STOPPING=1.
     smearor_commons_daemon::spawn_shutdown_exit();
     // Daemon plumbing flows into the embedded GUI as injected hooks -
-    // the gtk crate links engine/model/runtime, never the daemon.
+    // the gtk crate links engine/model/runtime, never the daemon. The
+    // evdev thread's poll loop feeds the watchdog through the closure.
+    let mut watchdog = smearor_commons_daemon::sd_notify::PollWatchdog::new();
     let hooks = GuiHooks {
         spawn_interfaces: Box::new(move |handle| modes::spawn_interfaces(handle, &interfaces)),
         drain_control_commands: modes::drain_control_commands,
+        sync_stages: modes::sync_stages,
+        feed_watchdog: Box::new(move || {
+            watchdog.feed();
+        }),
         status_of_session: modes::status_of_session,
         effective_calibration: modes::effective_calibration,
         register_profile: modes::register_profile_hook,

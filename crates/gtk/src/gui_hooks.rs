@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use tangible_objects_engine::Engine;
+use tangible_objects_engine::FilterProxy;
 use tangible_objects_engine::RecordingSession;
 use tangible_objects_engine::TouchDevice;
 use tangible_objects_model::Calibration;
@@ -20,9 +21,24 @@ pub struct GuiHooks {
     /// runtime's handle.
     pub spawn_interfaces: Box<dyn FnOnce(&EngineHandle) + Send>,
     /// Drains pending control commands into runtime/engine/recording -
-    /// the daemon's shared `drain_control_commands`.
-    pub drain_control_commands:
-        fn(&mut EngineRuntime, &mut Option<RecordingSession>, &mut Engine, Option<&str>),
+    /// the daemon's shared `drain_control_commands`. The proxy slot
+    /// carries the loop's [`FilterProxy`] when one was requested
+    /// ([`crate::ProxyOptions`]) so proxy-scoped commands reach the
+    /// pipeline.
+    pub drain_control_commands: fn(
+        &mut EngineRuntime,
+        &mut Option<RecordingSession>,
+        &mut Engine,
+        Option<&mut FilterProxy>,
+        Option<&str>,
+    ),
+    /// Keeps the proxy's tangible stages in sync with the engine's
+    /// pattern scopes - the daemon's shared `sync_stages`.
+    pub sync_stages: fn(&mut EngineRuntime, &mut FilterProxy, &Engine),
+    /// Feeds the systemd watchdog once per device-loop iteration - a
+    /// no-op outside `Type=notify` units; injected because this crate
+    /// does not link `smearor-commons-daemon`.
+    pub feed_watchdog: Box<dyn FnMut() + Send>,
     /// Builds the `RecordingStatus` view published in snapshots.
     pub status_of_session: fn(&RecordingSession) -> RecordingStatus,
     /// Resolves the effective calibration for the opened device

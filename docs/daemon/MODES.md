@@ -2,8 +2,11 @@
 
 The `tangible-objects` binary (`crates/daemon`) is mode-driven: exactly
 one mode flag selects the action, all other options configure it
-(`clap` group `mode`). `--record` is ambiguous by design: alone it is a
-mode of its own, next to `--live`/`--replay` a modifier.
+(`clap` group `mode`). Two flags bend the rule: `--record` is ambiguous
+by design (alone it is a mode of its own, next to `--live`/`--replay` a
+modifier), and `--gui` combines with `--filter` into the full setup -
+the GUI's device loop then also owns the `EVIOCGRAB` + uinput
+suppression proxy.
 
 ```bash
 tangible-objects --<mode> [options]
@@ -18,7 +21,7 @@ tangible-objects --<mode> [options]
 | `--replay --file <evtest>` | – | Deterministic replay of a `.evtest` artifact (hardware-free); combine with `--record` to re-record |
 | `--filter` | ✓ | Filter proxy: `EVIOCGRAB` + uinput clone, tangibles suppressed ([`../proxy/OVERVIEW.md`](../proxy/OVERVIEW.md)); `--record <base>` modifier records both sides: `<base>.evtest` input + `<base>.out.evtest` emitted stream |
 | `--train --name <n>` | ✓ | Capture a figure's pin geometry into `profiles/<n>.toml` |
-| `--gui` | ✓ | Daemon-embedded GTK fullscreen visualization, feature-gated `gui` ([`../gui/OVERVIEW.md`](../gui/OVERVIEW.md)) |
+| `--gui` | ✓ | Daemon-embedded GTK fullscreen visualization, feature-gated `gui` ([`../gui/OVERVIEW.md`](../gui/OVERVIEW.md)); combinable with `--filter` — the device loop then also owns grab + uinput suppression |
 | `--list` | – | Enumerate `/dev/input/event*` with vendor:product IDs |
 | `--analyze <rec.jsonl>` | – | Offline reports: utilization, deviations, tolerances, flappy, collisions, score sweep, ML baseline |
 | `--similarity <profiles-dir>` | – | Profile-collision surface analysis; `--similarity-json <file>` exports the report |
@@ -27,16 +30,16 @@ tangible-objects --<mode> [options]
 
 Device-less modes (`--analyze`, `--similarity`, `--export-dataset`,
 `--convert-device`, `--list`) never touch `/dev/input`. `--live`,
-`--record`, `--filter`, `--train` auto-detect the touchscreen via the
-device registry when `--device` is omitted
-([`../device/DETECTION.md`](../device/DETECTION.md)); `--gui` requires an
-explicit `--device`.
+`--record`, `--filter`, `--train` and `--gui` auto-detect the
+touchscreen via the device registry when `--device` is omitted
+([`../device/DETECTION.md`](../device/DETECTION.md)).
 
 ## Common options
 
 | Option | Value | Applies to |
 |--------|-------|------------|
 | `--device <path>` | `/dev/input/eventX` | device modes (auto-detect otherwise) |
+| `--headless` | flag | `--gui` — window starts hidden; `set_gui_visible` (GraphQL/D-Bus/MCP) toggles it — how the packaged `tangible-objectsd` user service runs |
 | `--profiles <dir>` | dir | pattern registry (default `profiles/`) |
 | `--device-profiles <dir>` | dir | extra `DeviceProfile` TOMLs merged after builtins |
 | `--name <n>` | string | `--train` figure name |

@@ -2,6 +2,7 @@
 //! registration commands, interface spawning and recording status.
 
 use tangible_objects_engine::Engine;
+use tangible_objects_engine::FilterProxy;
 use tangible_objects_engine::RecordingSession;
 use tangible_objects_engine::SPELL_TRAINING_REPETITIONS;
 use tangible_objects_model::Lifetime;
@@ -11,6 +12,7 @@ use tangible_objects_model::ProfileFile;
 use tangible_objects_model::Registration;
 use tangible_objects_model::RegistrationApplied;
 use tangible_objects_model::RegistrationError;
+use tangible_objects_model::StageName;
 use tangible_objects_runtime::ControlCommand;
 use tangible_objects_runtime::EngineHandle;
 use tangible_objects_runtime::EngineRuntime;
@@ -27,8 +29,10 @@ use super::store::save_profile_states;
 use super::store::save_spells;
 use super::store::unpersist;
 
-/// Spawns the selected interface endpoints (GraphQL/D-Bus/MCP, Phase 2).
-/// Drains pending control commands for [`run_live`].
+/// Drains pending control commands for the live modes - `proxy` carries
+/// the filter proxy when the mode owns one (`--filter`, `--gui --filter`)
+/// so proxy-scoped commands reach the pipeline instead of only updating
+/// display state.
 ///
 /// Called both on device frames and on poll-timeouts so commands are
 /// processed while the screen is idle - a queued `StopRecording` flushes the
@@ -37,18 +41,32 @@ pub(crate) fn drain_control_commands(
     runtime: &mut EngineRuntime,
     recording: &mut Option<RecordingSession>,
     engine: &mut Engine,
+    proxy: Option<&mut FilterProxy>,
     device_name: Option<&str>,
 ) {
+    let mut proxy = proxy;
     while let Ok(command) = runtime.try_recv_command() {
         match command {
             ControlCommand::SetFilterMode {
-                mode, stability, ..
+                mode,
+                stability,
+                stage,
             } => {
                 runtime.set_filter_mode(mode);
                 if let Some(frames) = stability {
                     runtime.set_filter_stability(frames);
                 }
-                warn!(%mode, "filter mode command - only honored in --filter mode");
+                match proxy.as_deref_mut() {
+                    Some(proxy) => {
+                        proxy.set_mode(mode, stability, stage.as_ref());
+                        runtime.emit_lifecycle(LifecycleEvent::FilterModeChanged(mode));
+                        match &stage {
+                            Some(stage) => info!("filter mode: {mode} (stage {stage})"),
+                            None => info!("filter mode: {mode}"),
+                        }
+                    }
+                    None => warn!(%mode, "filter mode command - only honored in --filter mode"),
+                }
             }
             ControlCommand::SetEdgeMargin(margin) => {
                 engine.set_edge_margin(margin);
@@ -57,11 +75,32 @@ pub(crate) fn drain_control_commands(
             }
             ControlCommand::SetLegacyMode(mode) => {
                 runtime.set_legacy_mode(mode);
-                warn!(%mode, "legacy mode command - only honored in --filter mode");
+                match proxy.as_deref_mut() {
+                    Some(proxy) => {
+                        proxy.set_legacy_mode(mode);
+                        info!(%mode, "legacy mode set");
+                    }
+                    None => warn!(%mode, "legacy mode command - only honored in --filter mode"),
+                }
             }
-            ControlCommand::RegisterStage { .. } | ControlCommand::UnregisterStage { .. } => {
-                warn!("stage commands - only honored in --filter mode");
-            }
+            ControlCommand::RegisterStage { name } => match proxy.as_deref_mut() {
+                Some(proxy) => {
+                    if proxy.register_stage(name.clone()) {
+                        info!(%name, "stage registered");
+                        runtime.emit_lifecycle(LifecycleEvent::StageRegistered { name });
+                    }
+                }
+                None => warn!("stage commands - only honored in --filter mode"),
+            },
+            ControlCommand::UnregisterStage { name } => match proxy.as_deref_mut() {
+                Some(proxy) => {
+                    if proxy.unregister_stage(&name) {
+                        info!(%name, "stage removed");
+                        runtime.emit_lifecycle(LifecycleEvent::StageUnregistered { name });
+                    }
+                }
+                None => warn!("stage commands - only honored in --filter mode"),
+            },
             ControlCommand::TrainProfile(name) => {
                 runtime.start_training(&name);
                 runtime.set_message(Some(format!(
@@ -129,8 +168,33 @@ pub(crate) fn drain_control_commands(
                 info!(%text, "message");
                 runtime.set_message((!text.is_empty()).then_some(text));
             }
-            other => apply_registration(runtime, engine, other),
+            other => {
+                apply_registration(runtime, engine, other);
+                // Registrations may introduce or retire scope names and
+                // field sets - keep the proxy's pipeline in sync.
+                if let Some(proxy) = proxy.as_deref_mut() {
+                    sync_stages(runtime, proxy, engine);
+                    proxy.set_field_sets(engine.field_sets().to_vec());
+                }
+            }
         }
+    }
+}
+
+/// Keeps the proxy's tangible stages in sync with the engine's pattern
+/// scopes and reports the changes: a `stage = "name"` profile creates
+/// its stage (`StageRegistered`), a scope whose last pattern went away
+/// drops the stage with its hysteresis (`StageUnregistered`).
+pub(crate) fn sync_stages(runtime: &mut EngineRuntime, proxy: &mut FilterProxy, engine: &Engine) {
+    let scopes: std::collections::HashSet<StageName> = engine.stage_scopes().cloned().collect();
+    let changes = proxy.sync_scopes(&scopes);
+    for scope in changes.registered {
+        info!(%scope, "stage registered");
+        runtime.emit_lifecycle(LifecycleEvent::StageRegistered { name: scope });
+    }
+    for scope in changes.unregistered {
+        info!(%scope, "stage removed");
+        runtime.emit_lifecycle(LifecycleEvent::StageUnregistered { name: scope });
     }
 }
 

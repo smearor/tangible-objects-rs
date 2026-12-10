@@ -29,6 +29,8 @@ pub(crate) use control::register_profile_hook;
 pub(crate) use control::spawn_interfaces;
 #[cfg(feature = "gui")]
 pub(crate) use control::status_of_session;
+#[cfg(feature = "gui")]
+pub(crate) use control::sync_stages;
 pub use filter::run_filter;
 pub use interfaces::Interfaces;
 pub use live::run_live;

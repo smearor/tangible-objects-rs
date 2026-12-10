@@ -22,7 +22,9 @@ tangible-objects --filter --gui \
 
 - `--live` tracks without suppressing touches; `--filter` additionally
   clones the device and suppresses recognized contacts ([Filter
-  Proxy](proxy.md)).
+  Proxy](proxy.md)). `--filter --gui` runs both in one process — the
+  packaged `tangible-objectsd` user service uses exactly that with
+  `--headless` (window hidden until `set_gui_visible`).
 - Device-less development works too: `--replay --file fixture.evtest`
   replays a recorded raw stream deterministically — no table required.
 - `--device` is optional for live modes; the registry auto-detects the

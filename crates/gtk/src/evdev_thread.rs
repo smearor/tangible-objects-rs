@@ -6,12 +6,12 @@ use std::sync::Arc;
 use std::sync::Mutex;
 
 use tangible_objects_engine::Engine;
+use tangible_objects_engine::FilterProxy;
 use tangible_objects_engine::RecordingSession;
 use tangible_objects_engine::TouchDevice;
 use tangible_objects_engine::TouchState;
 use tangible_objects_model::ContactCount;
 use tangible_objects_model::DetectionConfig;
-use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FilterMode;
 use tangible_objects_model::FrameNumber;
 use tangible_objects_model::Lifetime;
@@ -25,6 +25,7 @@ use tangible_objects_runtime::DeviceInfo;
 use tangible_objects_runtime::EngineRuntime;
 
 use crate::GuiHooks;
+use crate::GuiOptions;
 use crate::background_alpha::BackgroundAlpha;
 use crate::calibration_source::CalibrationSource;
 use crate::field_set_row::FieldSetRow;
@@ -77,11 +78,13 @@ fn spell_rows(engine: &Engine) -> Vec<SpellRow> {
 /// Device loop thread: opens the evdev device, runs the engine per
 /// `SYN_REPORT` frame, publishes snapshots/events through the runtime
 /// and writes the GUI's [`SharedState`]. Daemon semantics (interfaces,
-/// control commands, recording) arrive via [`GuiHooks`].
+/// control commands, recording) arrive via [`GuiHooks`]; `proxy_options`
+/// turns the loop into the filter proxy (`--filter --gui`): grab +
+/// uinput clone while detection keeps the full raw stream.
 /// Virtual suppression/forwarding counts - what the filter proxy
-/// would do to this frame under `mode`. The GUI has no proxy; the
-/// counters show ingest-filtered plus mode-suppressed contacts so the
-/// status line matches `--filter` semantics.
+/// would do to this frame under `mode`. Only used when no real proxy
+/// is running; the counters show ingest-filtered plus mode-suppressed
+/// contacts so the status line matches `--filter` semantics.
 fn virtual_suppression(
     engine: &Engine,
     mode: FilterMode,
@@ -107,9 +110,9 @@ pub fn evdev_thread(
     patterns: PatternBuf,
     state: Arc<Mutex<SharedState>>,
     config: DetectionConfig,
-    rotation: DisplayRotation,
+    options: GuiOptions,
     device_profiles: Option<Arc<PathBuf>>,
-    hooks: GuiHooks,
+    mut hooks: GuiHooks,
 ) {
     let mut device = match TouchDevice::open(std::path::Path::new(&device_path)) {
         Ok(d) => d,
@@ -172,7 +175,7 @@ pub fn evdev_thread(
     let profiles: Vec<ProfileInfo> = engine.patterns().iter().map(ProfileInfo::from).collect();
     let (mut runtime, handle) = EngineRuntime::new(Vec::new(), profiles);
     runtime.set_completion(config.completion);
-    runtime.set_display_rotation(rotation);
+    runtime.set_display_rotation(options.rotation);
     runtime.set_field_sets(engine.field_sets().to_vec());
     runtime.set_dead_zones(engine.dead_zones().to_vec());
     if let Ok(mut s) = state.lock() {
@@ -188,6 +191,10 @@ pub fn evdev_thread(
     runtime.set_seats_visible(seats_visible);
     runtime.set_filter_mode(filter_mode);
     runtime.set_touch_passthrough(touch_passthrough);
+    // The runtime is the authoritative `gui_visible` source - the
+    // per-tick sync writes it back into the window, so `--headless`
+    // must land here or the first tick overrides it.
+    runtime.set_gui_visible(options.visible);
     (hooks.spawn_interfaces)(&handle);
 
     let mut touch_state = TouchState::new();
@@ -216,6 +223,47 @@ pub fn evdev_thread(
     }
     runtime.set_device_info(device_info);
 
+    // `--filter --gui`: the loop owns the suppression surface - the
+    // device is grabbed, the clone emits what the stages forward.
+    // Detection keeps the raw stream (this thread reads the device),
+    // the compositor and the GUI's own cards see only forwarded
+    // contacts. Setup failure degrades to the unfiltered loop - the
+    // error surfaces on the device card like an open failure.
+    let mut proxy: Option<FilterProxy> =
+        options
+            .proxy
+            .and_then(|proxy_options| match FilterProxy::create(&mut device) {
+                Ok(mut proxy) => {
+                    info!("EVIOCGRAB active - tangibles suppressed on the uinput clone");
+                    if let (Some(margin), Some(calibration)) =
+                        (config.edge, engine.calibration().as_ref())
+                    {
+                        proxy.push_edge_stage(margin, calibration.surface_region());
+                    }
+                    if !config.zones.is_empty() {
+                        proxy.push_zone_stage(config.zones.clone());
+                    }
+                    (hooks.sync_stages)(&mut runtime, &mut proxy, &engine);
+                    proxy.set_field_sets(engine.field_sets().to_vec());
+                    proxy.set_mode(filter_mode, proxy_options.stability, None);
+                    if let Some(legacy) = proxy_options.legacy {
+                        proxy.set_legacy_mode(legacy);
+                    }
+                    Some(proxy)
+                }
+                Err(error) => {
+                    error!(%error, "filter proxy setup failed - running unfiltered");
+                    if let Ok(mut s) = state.lock() {
+                        s.device_error = Some(fl!(
+                            language_loader(),
+                            "device-error",
+                            error = error.to_string()
+                        ));
+                    }
+                    None
+                }
+            });
+
     let mut stable_count: Option<usize> = None;
     let mut stable_frames: u32 = 0;
     let device_fd = device.as_raw_fd();
@@ -224,6 +272,7 @@ pub fn evdev_thread(
     let mut recording: Option<RecordingSession> = None;
 
     loop {
+        (hooks.feed_watchdog)();
         // Periodic wake for queued control commands even without input.
         let mut pfd = libc::pollfd {
             fd: device_fd,
@@ -243,6 +292,7 @@ pub fn evdev_thread(
                 &mut runtime,
                 &mut recording,
                 &mut engine,
+                proxy.as_mut(),
                 device.name(),
             );
             runtime.set_recording_status(recording.as_ref().map(hooks.status_of_session));
@@ -295,8 +345,18 @@ pub fn evdev_thread(
                     .collect();
                 s.incoming_contacts = engine.incoming_contacts();
                 s.edge_filtered = engine.edge_filtered();
-                let (mode_suppressed, forwarded) =
-                    virtual_suppression(&engine, runtime.filter_mode(), (&*s.touches).into());
+                let (mode_suppressed, forwarded) = match &proxy {
+                    Some(proxy) => {
+                        let suppressed = proxy.suppressed_count() as u32;
+                        (
+                            suppressed.into(),
+                            ContactCount::from((s.touches.len() as u32).saturating_sub(suppressed)),
+                        )
+                    }
+                    None => {
+                        virtual_suppression(&engine, runtime.filter_mode(), (&*s.touches).into())
+                    }
+                };
                 s.mode_suppressed = mode_suppressed;
                 s.forwarded = forwarded;
                 s.field_set_count = engine.field_set_count();
@@ -328,8 +388,10 @@ pub fn evdev_thread(
 
             // The engine builds its own touch state from every event —
             // feeding it only SYN_REPORTs leaves that state empty and no
-            // figure ever matches.
-            let frame = if mode_runs_engine(&state) {
+            // figure ever matches. With a proxy the engine always runs:
+            // suppression needs the frame's matches regardless of the
+            // GUI's display mode.
+            let frame = if mode_runs_engine(&state) || proxy.is_some() {
                 if recording.is_some() {
                     engine.process_with_diagnostics(&raw)
                 } else {
@@ -338,6 +400,9 @@ pub fn evdev_thread(
             } else {
                 None
             };
+            if let Some(proxy) = &mut proxy {
+                proxy.push(raw);
+            }
             if let Some(ref frame) = frame {
                 frame_no += 1;
                 runtime.publish(frame, engine.tracked());
@@ -345,8 +410,18 @@ pub fn evdev_thread(
                     &mut runtime,
                     &mut recording,
                     &mut engine,
+                    proxy.as_mut(),
                     device.name(),
                 );
+                // Close the suppressed frame: the clone receives the
+                // union of every stage's forwarded events. Emit
+                // failures are logged - detection keeps running on the
+                // still-grabbed device.
+                if let Some(proxy) = &mut proxy
+                    && let Err(error) = proxy.finish_frame(&engine, frame)
+                {
+                    error!(%error, "proxy emit failed");
+                }
                 // A finished spell-training session queues its spell
                 // as a persistent registration through the normal
                 // command path (drain → `spells.d` + lifecycle event).
@@ -416,11 +491,22 @@ pub fn evdev_thread(
                         .collect();
                     s.incoming_contacts = engine.incoming_contacts();
                     s.edge_filtered = engine.edge_filtered();
-                    let (mode_suppressed, forwarded) = virtual_suppression(
-                        &engine,
-                        runtime.filter_mode(),
-                        (&frame.touches).into(),
-                    );
+                    let (mode_suppressed, forwarded) = match &proxy {
+                        Some(proxy) => {
+                            let suppressed = proxy.suppressed_count() as u32;
+                            (
+                                suppressed.into(),
+                                ContactCount::from(
+                                    (frame.touches.len() as u32).saturating_sub(suppressed),
+                                ),
+                            )
+                        }
+                        None => virtual_suppression(
+                            &engine,
+                            runtime.filter_mode(),
+                            (&frame.touches).into(),
+                        ),
+                    };
                     s.mode_suppressed = mode_suppressed;
                     s.forwarded = forwarded;
                     s.field_set_count = engine.field_set_count();

@@ -1,8 +1,10 @@
 # Modes
 
 The daemon is mode-driven: exactly one mode flag selects the action, all
-other options configure it. `--record` is ambiguous by design — alone it
-is a mode of its own; next to `--live`/`--replay` it is a modifier.
+other options configure it. Two flags bend that rule: `--record` —
+alone it is a mode of its own, next to `--live`/`--replay` a modifier —
+and `--gui`, which combines with `--filter` into the full setup
+(suppression proxy + visualization in the same device loop).
 
 ```bash
 tangible-objects --<mode> [options]
@@ -17,7 +19,7 @@ tangible-objects --<mode> [options]
 | `--replay --file <evtest>` | – | Deterministic replay of a `.evtest` artifact (hardware-free); combine with `--record` to re-record |
 | `--filter` | ✓ | Filter proxy: `EVIOCGRAB` + uinput clone, tangibles suppressed ([Filter Proxy](../proxy.md)); `--record` modifier records both sides |
 | `--train --name <n>` | ✓ | Capture a figure's pin geometry into `profiles/<n>.toml` |
-| `--gui` | ✓ | Daemon-embedded GTK fullscreen visualization, feature-gated `gui` ([GUI](../gui.md)) |
+| `--gui` | ✓ | Daemon-embedded GTK fullscreen visualization, feature-gated `gui` ([GUI](../gui.md)); combinable with `--filter` — the device loop then also owns grab + uinput suppression |
 | `--list` | – | Enumerate `/dev/input/event*` with vendor:product IDs |
 | `--analyze <rec.jsonl>` | – | Offline reports: utilization, deviations, tolerances, flappy, collisions, score sweep, ML baseline |
 | `--similarity <profiles-dir>` | – | Profile-collision surface analysis; `--similarity-json <file>` exports |
@@ -26,8 +28,8 @@ tangible-objects --<mode> [options]
 
 Device-less modes (`--analyze`, `--similarity`, `--export-dataset`,
 `--convert-device`, `--list`) never touch `/dev/input`. `--live`,
-`--record`, `--filter`, `--train` auto-detect the touchscreen when
-`--device` is omitted; `--gui` requires an explicit `--device`.
+`--record`, `--filter`, `--train` and `--gui` auto-detect the
+touchscreen when `--device` is omitted.
 
 ## During a session
 
@@ -47,6 +49,7 @@ Device-less modes (`--analyze`, `--similarity`, `--export-dataset`,
 | `--to <p\|file.toml>` | name or path | `--convert-device` | target profile |
 | `--profiles <dir>` | dir | all detection modes | pattern registry |
 | `--device-profiles <dir>` | dir | all | extra device profiles |
+| `--headless` | flag | `--gui` | window starts hidden; `set_gui_visible` (GraphQL/D-Bus/MCP) toggles it — used by the packaged service |
 
 ## Filter & tracking tuning
 

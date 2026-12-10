@@ -674,10 +674,13 @@ impl SharedState {
                 .cloned()
                 .unwrap_or_default();
             let (emitted, streak) = if hits == state.last_seen {
-                if hits != state.emitted && state.streak + 1 >= ZONE_HIT_STABILITY {
+                if hits == state.emitted {
+                    // Stable and already hashed - nothing pending.
+                    (state.emitted, 0)
+                } else if state.streak.saturating_add(1) >= ZONE_HIT_STABILITY {
                     (hits.clone(), 0)
                 } else {
-                    (state.emitted, state.streak + 1)
+                    (state.emitted, state.streak.saturating_add(1))
                 }
             } else {
                 (state.emitted, 0)
