@@ -11,7 +11,7 @@ use crate::Region;
 ///
 /// Serialized flattened - a TOML `[[fields]]` entry carries `name` plus
 /// the region bounds directly.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "async-graphql", derive(async_graphql::SimpleObject))]
 #[cfg_attr(feature = "cynic", derive(cynic::QueryFragment))]
 #[cfg_attr(

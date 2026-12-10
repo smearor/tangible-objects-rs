@@ -779,7 +779,7 @@ fn draw_fields(
 
 /// A field's region resolved into screen-millimeter space - anchored
 /// sets carry local/normalized regions relative to their window.
-fn field_screen_region(set: &FieldSet, field: &tangible_objects_model::Field) -> Region {
+pub(crate) fn field_screen_region(set: &FieldSet, field: &tangible_objects_model::Field) -> Region {
     let Some(anchor) = &set.window else {
         return field.region;
     };

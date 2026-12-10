@@ -369,6 +369,24 @@ pub fn evdev_thread(
                     BackgroundAlpha::from_percent(runtime.background_alpha().percent());
                 s.refresh_hot_signature();
             }
+            // Idle tick: pending field debounces (e.g. a lift that was
+            // the last contact) only confirm when frames keep arriving -
+            // tick the tracker with the unchanged touch set so the
+            // events still fire. The proxy's guarded holds and
+            // suppression hysteresis starve the same way, so the tick
+            // frame also closes a pipeline frame. Only when the engine
+            // is actually fed: an unfed touch_state is empty and would
+            // fabricate lifts.
+            if (mode_runs_engine(&state) || proxy.is_some())
+                && let Some(frame) = engine.tick()
+            {
+                if let Some(proxy) = &mut proxy
+                    && let Err(error) = proxy.finish_frame(&engine, &frame)
+                {
+                    error!(%error, "proxy emit failed on idle tick");
+                }
+                runtime.publish_events(frame.events);
+            }
             runtime.publish_snapshot(engine.touches(), engine.tracked());
             continue;
         }

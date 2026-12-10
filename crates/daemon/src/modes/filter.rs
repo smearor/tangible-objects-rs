@@ -277,6 +277,22 @@ pub fn run_filter(
         if ready == 0 {
             // Interfaces (GraphQL/D-Bus/MCP) still see the live state
             // while the device idles - same wake-up path as --live.
+            // The tick completes pending field debounces whose
+            // confirmation frames never arrive on a silent device - and
+            // drains the proxy's frame-driven state (guarded holds,
+            // suppression hysteresis) which starves the same way.
+            if let Some(frame) = engine.tick() {
+                match proxy.finish_frame(&engine, &frame).into_diagnostic() {
+                    Ok(out) => {
+                        if let Some(recording) = &mut proxy_recording {
+                            recording.record_out(out.iter().map(RawEvent::from));
+                            runtime.set_recording_status(Some(recording.status()));
+                        }
+                    }
+                    Err(error) => error!(%error, "proxy emit failed on idle tick"),
+                }
+                runtime.publish_events(frame.events);
+            }
             runtime.publish_snapshot(engine.touches(), engine.tracked());
             continue;
         }

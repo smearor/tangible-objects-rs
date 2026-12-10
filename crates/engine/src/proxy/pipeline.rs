@@ -470,6 +470,27 @@ mod tests {
         assert!(out.iter().any(|e| e.value() == 502));
     }
 
+    /// A clean tap produces exactly two device frames (down + up)
+    /// before the panel goes silent - the withheld contact sits one
+    /// unmatched frame short of the gate and would starve without an
+    /// idle tick closing a pipeline frame.
+    #[test]
+    fn idle_frame_releases_a_withheld_tap() {
+        let mut pipeline = Pipeline::new(); // Guarded is the default
+        contact_frame(&mut pipeline, 0, 7, 500);
+        pipeline.finish(&SlotSet::default(), TouchSet::EMPTY);
+        for ev in [abs(ABS_MT_SLOT, 0), abs(ABS_MT_TRACKING_ID, -1), syn()] {
+            pipeline.push(ev);
+        }
+        let out = pipeline.finish(&SlotSet::default(), TouchSet::EMPTY);
+        assert!(out.iter().all(|e| e.value() != 500 && e.value() != 7));
+        // Idle tick: no buffered events, but the held contact's
+        // unmatched counter reaches the gate and its tap replays.
+        let out = pipeline.finish(&SlotSet::default(), TouchSet::EMPTY);
+        assert!(out.iter().any(|e| e.value() == 500));
+        assert!(out.iter().any(|e| e.value() == -1));
+    }
+
     #[test]
     fn custom_stability_requires_more_frames() {
         let mut pipeline = Pipeline::new();

@@ -10,6 +10,7 @@ use gtk4::cairo::Region;
 use gtk4::glib::ControlFlow;
 use gtk4::prelude::*;
 use smearor_commons_geometry::Circle;
+use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
 use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::ScaleFactor;
@@ -17,6 +18,7 @@ use smearor_commons_geometry::Vec2;
 use smearor_commons_geometry::WidgetSizeExt;
 use smearor_commons_layout::View;
 use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
@@ -30,6 +32,7 @@ use tangible_objects_model::CardFootprint;
 use tangible_objects_model::CardId;
 use tangible_objects_model::DeadZone;
 use tangible_objects_model::DisplayRotation;
+use tangible_objects_model::FieldSet;
 use tangible_objects_model::InputRegionDiagnostics;
 use tracing::debug;
 use tracing::warn;
@@ -65,6 +68,10 @@ struct RegionInputs {
     enabled: bool,
     /// Registered dead zones rasterized into the region.
     dead_zones: Vec<DeadZone>,
+    /// Registered field sets - `suppress`ed fields stay inside the
+    /// region so the overlay swallows their contacts (same contract
+    /// as dead zones).
+    field_sets: Vec<FieldSet>,
     /// mm→px calibration for the dead-zone circles.
     calibration: Option<Calibration>,
     /// Display rotation the mm mapping applies.
@@ -104,6 +111,14 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
     let mut applied = false;
     let mut applied_surface: Option<gtk4::gdk::Surface> = None;
     let mut applied_region_hash = 0u64;
+    // The last region uploaded to the surface plus its surface - the
+    // frame-clock repair hook re-uploads it after every paint phase:
+    // `GtkWindow::size_allocate` runs `update_realized_window_properties`
+    // under client decoration, which overwrites the surface input region
+    // with the full window rect (resize handles), so any relayout that
+    // reaches the window clobbers passthrough between rebuild ticks.
+    let last_applied = Rc::new(RefCell::new(Option::<(Region, gtk4::gdk::Surface)>::None));
+    let mut repair_hooked_surface: Option<gtk4::gdk::Surface> = None;
     let mut last_inputs: Option<RegionInputs> = None;
     let mut last_snapshot: Option<BoardSnapshot> = None;
     let mut last_events: (BTreeMap<String, u64>, Option<Vec2<Pixels>>) = Default::default();
@@ -114,23 +129,32 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
         // Read the flag and the zone inputs under lock, drop it before
         // the GTK surface calls - `set_input_region` may dispatch into
         // event handlers that take `state` themselves.
-        let (enabled, dead_zones, calibration, rotation, event_counts, last_event_position) =
-            state_passthrough
-                .lock()
-                .map(|s| {
-                    (
-                        s.touch_passthrough,
-                        s.dead_zones.clone(),
-                        s.calibration,
-                        s.rotation,
-                        s.event_counts.clone(),
-                        s.last_event_position,
-                    )
-                })
-                .unwrap_or_default();
+        let (
+            enabled,
+            dead_zones,
+            field_sets,
+            calibration,
+            rotation,
+            event_counts,
+            last_event_position,
+        ) = state_passthrough
+            .lock()
+            .map(|s| {
+                (
+                    s.touch_passthrough,
+                    s.dead_zones.clone(),
+                    s.field_sets.clone(),
+                    s.calibration,
+                    s.rotation,
+                    s.event_counts.clone(),
+                    s.last_event_position,
+                )
+            })
+            .unwrap_or_default();
         let inputs = RegionInputs {
             enabled,
             dead_zones,
+            field_sets,
             calibration,
             rotation,
             board_size: board_sync.allocated_size().with_unit::<Pixels>(),
@@ -175,9 +199,13 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
                 diagnostics.event_counts.clone(),
                 diagnostics.last_event_position,
             );
-            if let Some((region, origin)) =
-                passthrough_region(&board_sync, &inputs.dead_zones, calibration, rotation)
-            {
+            if let Some((region, origin)) = passthrough_region(
+                &board_sync,
+                &inputs.dead_zones,
+                &inputs.field_sets,
+                calibration,
+                rotation,
+            ) {
                 diagnostics.origin = origin;
                 diagnostics.rectangles = region.num_rectangles() as usize;
                 diagnostics.extents = region_extents(&region);
@@ -196,7 +224,12 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
                         log_region(&region, &footprints);
                         surface.set_input_region(Some(&region));
                         applied_region_hash = region_hash;
-                        applied_surface = Some(surface);
+                        applied_surface = Some(surface.clone());
+                        *last_applied.borrow_mut() = Some((region.clone(), surface.clone()));
+                    }
+                    if repair_hooked_surface.as_ref() != Some(&surface) {
+                        wire_region_repair(&surface, &last_applied);
+                        repair_hooked_surface = Some(surface);
                     }
                     applied = true;
                 }
@@ -212,6 +245,8 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
                 applied = false;
                 applied_region_hash = 0;
                 applied_surface = None;
+                repair_hooked_surface = None;
+                *last_applied.borrow_mut() = None;
                 board_sync.set_input_region_managed(false);
                 if let Some(surface) = board_sync.native().and_then(|n| n.surface()) {
                     surface.set_input_region(None);
@@ -327,6 +362,7 @@ fn card_footprints(board: &FloatingBoard) -> Vec<CardFootprint> {
 fn passthrough_region(
     board: &FloatingBoard,
     dead_zones: &[DeadZone],
+    field_sets: &[FieldSet],
     calibration: Option<Calibration>,
     rotation: DisplayRotation,
 ) -> Option<(Region, Vec2<Pixels>)> {
@@ -334,6 +370,7 @@ fn passthrough_region(
     let region = board.cards_region();
     union_satellite_orbits(board, &region);
     union_dead_zones(&region, board, dead_zones, calibration, rotation);
+    union_suppressed_fields(&region, board, field_sets, calibration, rotation);
     if region.is_empty() {
         return Some((region, Vec2::ZERO));
     }
@@ -343,6 +380,43 @@ fn passthrough_region(
         region,
         Vec2::<Pixels>::new(f64::from(origin.x()), f64::from(origin.y())),
     ))
+}
+
+/// Re-uploads the last applied passthrough region after every frame
+/// paint. `GtkWindow::size_allocate` calls
+/// `update_realized_window_properties`, which resets the surface input
+/// region to the window's border rect plus resize-handle padding on
+/// every window-level relayout under client decoration - any card
+/// `queue_allocate`/`queue_resize` bubbling to the root therefore
+/// clobbers the passthrough region between rebuild ticks, and the
+/// hash-skip keeps it broken. Re-applying before the surface commits
+/// makes the clobber invisible to the compositor; unchanged uploads
+/// are deduplicated by `gdk_surface_set_input_region`'s own
+/// `cairo_region_equal` check, so an idle frame costs a region compare
+/// and no Wayland round-trip.
+fn wire_region_repair(
+    surface: &gtk4::gdk::Surface,
+    last_applied: &Rc<RefCell<Option<(Region, gtk4::gdk::Surface)>>>,
+) {
+    let clock = surface.frame_clock();
+    // Both signals: `layout` runs after GTK's own relayout handler in
+    // connect order (GTK hooked the clock when the window realized, we
+    // connect later), `paint` is a phase-order backstop in case the
+    // internal handler was wired after us. `wl_surface.set_input_region`
+    // is pending state - the last request before the commit wins.
+    let last_applied_layout = last_applied.clone();
+    clock.connect_layout(move |_| reapply_region(&last_applied_layout));
+    let last_applied_paint = last_applied.clone();
+    clock.connect_paint(move |_| reapply_region(&last_applied_paint));
+}
+
+/// Uploads the cached passthrough region to its surface - a no-op at
+/// the Wayland level when the live region already matches, because
+/// `gdk_surface_set_input_region` skips equal regions internally.
+fn reapply_region(last_applied: &Rc<RefCell<Option<(Region, gtk4::gdk::Surface)>>>) {
+    if let Some((region, surface)) = last_applied.borrow().as_ref() {
+        surface.set_input_region(Some(region));
+    }
 }
 
 /// Integer extents of a cairo region - `None` when the region is
@@ -523,6 +597,53 @@ fn union_dead_zones(
                 }
             }
             Err(error) => warn!(%error, zone = %zone.name, "failed to rasterize dead-zone region"),
+        }
+    }
+}
+
+/// Unions every `suppress`ed field's screen rect into `region` (board
+/// coordinates, same canvas as `union_dead_zones`). The engine's
+/// `FieldStage` drops contacts on suppressed fields, so the overlay
+/// must swallow them before they fall through - identical to the
+/// dead-zone contract. Sets without `suppress` are informational only
+/// and keep their area click-through.
+fn union_suppressed_fields(
+    region: &Region,
+    board: &FloatingBoard,
+    field_sets: &[FieldSet],
+    calibration: Option<Calibration>,
+    rotation: DisplayRotation,
+) {
+    let Some(calibration) = calibration else {
+        return;
+    };
+    let canvas = Vec2::<Pixels>::new(board.width() as f64, board.height() as f64);
+    if canvas.x <= 0.0 || canvas.y <= 0.0 {
+        return;
+    }
+    for set in field_sets.iter().filter(|set| set.suppress && set.enabled) {
+        for field in &set.fields {
+            let screen = crate::draw::field_screen_region(set, field);
+            let top_left = calibration.mm_to_screen(
+                Vec2::<Millimeters>::new(screen.x_min.as_f64(), screen.y_min.as_f64()),
+                canvas,
+                rotation,
+            );
+            let bottom_right = calibration.mm_to_screen(
+                Vec2::<Millimeters>::new(screen.x_max.as_f64(), screen.y_max.as_f64()),
+                canvas,
+                rotation,
+            );
+            let rect = RectangleInt::new(
+                top_left.x.min(bottom_right.x) as i32,
+                top_left.y.min(bottom_right.y) as i32,
+                (top_left.x - bottom_right.x).abs() as i32,
+                (top_left.y - bottom_right.y).abs() as i32,
+            );
+            let field_region = Region::create_rectangle(&rect);
+            if let Err(error) = region.union(&field_region) {
+                warn!(%error, field = %field.name, "failed to union suppressed-field region");
+            }
         }
     }
 }

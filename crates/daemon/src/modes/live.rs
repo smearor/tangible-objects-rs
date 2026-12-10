@@ -124,6 +124,11 @@ pub fn run_live(
                 device.name(),
             );
             runtime.set_recording_status(recording.as_ref().map(status_of_session));
+            // Idle tick: pending field debounces (e.g. a lift that was
+            // the last contact) only confirm when frames keep arriving -
+            // tick the tracker with the unchanged touch set so the
+            // events still fire.
+            runtime.publish_events(engine.tick().map(|frame| frame.events).unwrap_or_default());
             runtime.publish_snapshot(engine.touches(), engine.tracked());
             continue;
         }

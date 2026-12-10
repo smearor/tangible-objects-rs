@@ -955,6 +955,24 @@ impl Engine {
         self.patterns().find_matches_including_disabled(touches)
     }
 
+    /// Advances the debounce trackers without a device frame.
+    ///
+    /// The panel only reports on change: after a lift there is exactly
+    /// one frame (TRACKING_ID = -1) and then silence, so a pending
+    /// `FieldLifted`/`FieldPlaced`/`TangibleRemoved`/`TangibleAdded`
+    /// transition that still lacks its `stability` frames would never
+    /// confirm. The device loops call this on their poll-timeout path:
+    /// a synthetic `SYN_REPORT` re-runs the pipeline over the unchanged
+    /// touch set, so pending transitions complete while the surface is
+    /// idle. The frame is returned so loops can also feed it to the
+    /// filter proxy - its guarded-mode hold and suppression hysteresis
+    /// are frame-driven state machines that starve on a silent device
+    /// the same way. Snapshots and metrics stay untouched (an idle
+    /// tick is not a device frame).
+    pub fn tick(&mut self) -> Option<EngineFrame> {
+        self.process_inner(&RawEvent::syn_report(), None)
+    }
+
     /// Feeds one raw event into the engine.
     ///
     /// Returns `Some` with the frame's matches, touches and domain events on
@@ -1263,17 +1281,21 @@ mod tests {
     use super::Engine;
     use crate::EngineEvent;
     use crate::EngineFrame;
+    use smearor_commons_geometry::Millimeters;
     use smearor_commons_geometry::Vec2;
     use tangible_objects_model::ABS_MT_POSITION_X;
     use tangible_objects_model::ABS_MT_POSITION_Y;
     use tangible_objects_model::ABS_MT_SLOT;
     use tangible_objects_model::ABS_MT_TRACKING_ID;
     use tangible_objects_model::EventType;
+    use tangible_objects_model::Field;
     use tangible_objects_model::FieldSet;
+    use tangible_objects_model::FrameCount;
     use tangible_objects_model::Owner;
     use tangible_objects_model::PatternId;
     use tangible_objects_model::ProfileFile;
     use tangible_objects_model::RawEvent;
+    use tangible_objects_model::Region;
     use tangible_objects_model::RegistrationError;
     use tangible_objects_model::TangiblePattern;
     use tangible_objects_model::TouchPointSlot;
@@ -2075,5 +2097,56 @@ mod tests {
         let frame = syn(&mut engine).expect("frame");
         assert_eq!(frame.touches.len(), 1);
         assert_eq!(frame.touches[0].slot, TouchPointSlot::new(1));
+    }
+
+    /// Lifting the last contact produces exactly one device frame
+    /// (TRACKING_ID = -1) before the panel goes silent - the pending
+    /// `FieldLifted` transition (stability = 2) would never confirm
+    /// without an idle tick.
+    #[test]
+    fn idle_tick_confirms_pending_field_lift() {
+        let mut engine = Engine::new(vec![]);
+        engine.set_fields(vec![FieldSet {
+            name: "grid".into(),
+            window: None,
+            stability: FrameCount::new(2),
+            fields: vec![Field {
+                name: "a1".into(),
+                region: Region {
+                    x_min: Millimeters::new(0.0),
+                    y_min: Millimeters::new(0.0),
+                    x_max: Millimeters::new(100.0),
+                    y_max: Millimeters::new(100.0),
+                },
+            }],
+            suppress: false,
+            enabled: true,
+        }]);
+        contact(&mut engine, 0, 1, 50, 50);
+        syn(&mut engine);
+        let frame = syn(&mut engine).expect("frame");
+        assert!(
+            frame
+                .events
+                .iter()
+                .any(|e| matches!(e, EngineEvent::FieldPlaced { .. }))
+        );
+
+        lift(&mut engine, 0);
+        let frame = syn(&mut engine).expect("frame");
+        assert!(
+            !frame
+                .events
+                .iter()
+                .any(|e| matches!(e, EngineEvent::FieldLifted { .. }))
+        );
+
+        let frame = engine.tick().expect("tick frame");
+        assert!(
+            frame
+                .events
+                .iter()
+                .any(|e| matches!(e, EngineEvent::FieldLifted { .. }))
+        );
     }
 }

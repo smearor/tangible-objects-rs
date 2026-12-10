@@ -925,6 +925,15 @@ impl EngineRuntime {
         self.hub.try_recv_command()
     }
 
+    /// Broadcasts engine events produced outside a processed frame -
+    /// the device loops' idle tick completes pending field-set debounces
+    /// (`Engine::tick`) while the surface is silent.
+    pub fn publish_events(&mut self, events: Vec<EngineEvent>) {
+        for event in events {
+            self.broadcast(DomainEvent::Engine(event));
+        }
+    }
+
     /// Emits a [`LifecycleEvent`] to all domain-event subscribers.
     ///
     /// Called by the device loop when a control command *applies* - the
