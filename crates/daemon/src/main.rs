@@ -6,6 +6,7 @@
 //! feature-gated).
 
 mod cli;
+mod config;
 mod modes;
 
 use std::net::SocketAddr;
@@ -13,6 +14,7 @@ use std::path::PathBuf;
 
 use crate::cli::Commands;
 use crate::cli::ServiceAction;
+use crate::config::DaemonConfig;
 use crate::modes::Interfaces;
 use clap::CommandFactory;
 use clap::Parser;
@@ -232,6 +234,10 @@ struct Cli {
     /// (honored in --filter mode)
     #[arg(long, value_name = "off|immediate|gated|guarded|tangibles-only")]
     filter_mode: Option<FilterMode>,
+    /// Config file with option defaults - keys spell like the flags
+    /// (default: ~/.config/tangible-objects/config.toml)
+    #[arg(long, value_name = "file")]
+    config: Option<PathBuf>,
 
     /// Service management commands - run instead of a detection mode,
     /// never alongside one (the daemon does not start).
@@ -246,13 +252,16 @@ fn main() -> Result<()> {
         eprintln!("tracing init failed: {error}");
     }
 
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
 
     // Service lifecycle actions never start the daemon - no device,
     // no config, no interfaces.
     if let Some(Commands::Service { action }) = cli.command {
         return run_service_action(action);
     }
+
+    // config.toml fills unset option values; CLI flags win.
+    DaemonConfig::load(cli.config.as_deref())?.apply(&mut cli)?;
 
     let device_profiles = cli.device_profiles.as_deref();
     let completion = || -> Result<CompletionConfig> {

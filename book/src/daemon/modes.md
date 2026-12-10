@@ -67,3 +67,30 @@ touchscreen when `--device` is omitted.
 
 Overrides for `~/.config/tangible-objects/completion.toml` —
 [Tracking](../tangibles/tracking.md).
+
+## Config file
+
+Option values can come from
+`~/.config/tangible-objects/config.toml` (or `--config <file>`) —
+keys spell like the long flags, CLI flags always win:
+
+```toml
+device = "/dev/input/event2"
+edge-filter-mm = 5
+completion-radius = 2.0
+completion-max-missing = 1
+display-rotation = 90
+background-alpha = 0
+touch-passthrough = true
+graphql-listen = "0.0.0.0:8080"
+mcp-listen = "192.168.178.81:8090"
+dbus = true
+legacy = "auto"
+filter-mode = "guarded"
+```
+
+Option flags are valid keys — unknown keys are rejected, so typos
+surface. Mode selectors and mode inputs (`--filter`, `--gui`,
+`--file`, `--name`, `--to`, `--record`, …) stay on the command
+line — the file only covers the knobs. Precedence:
+**flag > `config.toml` > `completion.toml`/built-in default.**

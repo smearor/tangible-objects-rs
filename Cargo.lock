@@ -4248,6 +4248,7 @@ dependencies = [
  "clap",
  "libc",
  "miette",
+ "serde",
  "serde_json",
  "smearor-commons-daemon",
  "smearor-commons-geometry",
@@ -4404,6 +4405,7 @@ name = "tangible-objects-mcp"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "nix 0.32.0",
  "rmcp",
  "schemars",
  "serde",
