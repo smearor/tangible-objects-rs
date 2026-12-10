@@ -32,13 +32,9 @@ sudo dpkg -i target/debian/tangible-objectsd_*.deb
 | `/usr/lib/systemd/user/tangible-objectsd.service` | the user unit |
 | `/usr/lib/systemd/user-preset/50-tangible-objectsd.preset` | `enable` preset |
 
-`postinst` first makes the unit's `SupplementaryGroups=` resolvable —
-it creates the `input`/`uinput` groups when missing (an unknown group
-fails the service outright with exit `216/GROUP`; `uinput` only
-exists where the [Proxy Setup](../proxy/setup.md) udev rule was
-applied) — then runs `systemctl --global enable
-tangible-objectsd.service`, enabling the unit for every user via
-their `graphical-session.target.wants`. `postrm` removes the global
+`postinst` runs `systemctl --global enable tangible-objectsd.service`
+— the unit is enabled for every user via their
+`graphical-session.target.wants` — and `postrm` removes the global
 enablement again. Sessions already running at install time pick the
 daemon up at next login, or immediately via:
 
@@ -58,7 +54,6 @@ Type=notify
 NotifyAccess=main
 WatchdogSec=30s
 TimeoutStopSec=15s
-SupplementaryGroups=input uinput
 ExecStart=/usr/bin/tangible-objects --filter --gui --headless --dbus \
     --graphql-listen 0.0.0.0:8080 --mcp-listen 0.0.0.0:8090
 Restart=on-failure
@@ -82,8 +77,13 @@ WantedBy=graphical-session.target
   once the interfaces are up; the device loop feeds the watchdog per
   iteration (half the interval), so a stalled loop restarts the
   service.
-- **`SupplementaryGroups=input uinput`** — the device-node access the
-  filter proxy needs ([Proxy Setup](../proxy/setup.md)); no root.
+- **Device access** — a user service runs with the login user's
+  groups, so the user must be a member of `input` (and `uinput` where
+  that group owns the node — [Proxy Setup](../proxy/setup.md)).
+  `SupplementaryGroups=` is deliberately absent: an unprivileged
+  `systemd --user` manager can only set groups the user already
+  belongs to — anything else fails the service with exit
+  `216/GROUP`.
 
 ## Operating it
 

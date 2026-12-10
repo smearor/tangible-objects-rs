@@ -18,9 +18,13 @@ NotifyAccess=main
 WatchdogSec=30s
 # Budget for the graceful SIGTERM path (shutdown flag -> loop exit).
 TimeoutStopSec=15s
-# Filter proxy needs the physical device (input) and the uinput clone
+# The filter proxy needs the physical device (input) and the uinput
+# clone. A user service runs with the login user's groups - the user
+# must be a member of `input` (and `uinput` where that group owns the
+# node). `SupplementaryGroups=` is NOT usable here: an unprivileged
+# `systemd --user` manager can only set groups the user already
+# belongs to, anything else fails with exit 216/GROUP
 # (docs/proxy/SETUP.md).
-SupplementaryGroups=input uinput
 # Headless start: the device is grabbed, the uinput clone suppresses
 # tangible contacts and the interfaces (D-Bus/GraphQL/MCP) are up -
 # the GUI window stays hidden until `set_gui_visible` is sent over

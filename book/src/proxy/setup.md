@@ -64,6 +64,10 @@ echo uinput | sudo tee /etc/modules-load.d/uinput.conf
 
 ## systemd
 
-The proxy runs as a normal user once permissions are in place — for a
-service unit, set `Group=`/`SupplementaryGroups=` to `input uinput`
-instead of running as root.
+The proxy runs as a normal user once permissions are in place — no
+root. For a **system** unit, set `User=` to the service account plus
+`SupplementaryGroups=input uinput`. For a **user** unit (the shipped
+`tangible-objectsd.service`), nothing is needed: the service already
+runs with the login user's groups — `SupplementaryGroups=` can only
+name groups the user belongs to and fails with exit `216/GROUP`
+otherwise.

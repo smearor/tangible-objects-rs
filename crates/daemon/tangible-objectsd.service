@@ -27,8 +27,13 @@ NotifyAccess=main
 WatchdogSec=30s
 # Budget for the graceful SIGTERM path (shutdown flag -> loop exit).
 TimeoutStopSec=15s
-# Filter proxy needs the physical device (input) and the uinput clone.
-SupplementaryGroups=input uinput
+# The filter proxy needs the physical device (input) and the uinput
+# clone. A user service runs with the login user's groups - the user
+# must be a member of `input` (and `uinput` where that group owns the
+# node). `SupplementaryGroups=` is NOT usable here: an unprivileged
+# `systemd --user` manager can only set groups the user already
+# belongs to, anything else fails with exit 216/GROUP
+# (docs/proxy/SETUP.md).
 ExecStart=%h/.cargo/bin/tangible-objects --filter --gui --headless --dbus --graphql-listen 0.0.0.0:8080 --mcp-listen 0.0.0.0:8090
 Restart=on-failure
 RestartSec=1
