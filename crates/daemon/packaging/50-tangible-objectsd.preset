@@ -1,0 +1,2 @@
+# Enable the detection daemon for all users by default.
+enable tangible-objectsd.service

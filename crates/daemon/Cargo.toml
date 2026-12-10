@@ -39,3 +39,22 @@ tangible-objects-gtk = { path = "../gtk", optional = true }
 [[bin]]
 name = "tangible-objects"
 path = "src/main.rs"
+
+[package.metadata.deb]
+name = "tangible-objectsd"
+section = "utils"
+priority = "optional"
+depends = "$auto"
+extended-description = """\
+ Detects tangible objects on multitouch surfaces and suppresses their
+ contacts on a uinput clone (evdev filter proxy). Runs under a systemd
+ user unit: the device is grabbed and the interfaces (GraphQL, D-Bus,
+ MCP) stay up while the GUI window starts hidden until enabled via an
+ interface command. Ships the user unit enabled for all users via
+ graphical-session.target."""
+maintainer-scripts = "packaging/debian"
+assets = [
+    ["target/release/tangible-objects", "usr/bin/tangible-objects", "755"],
+    ["packaging/tangible-objectsd.service", "usr/lib/systemd/user/tangible-objectsd.service", "644"],
+    ["packaging/50-tangible-objectsd.preset", "usr/lib/systemd/user-preset/50-tangible-objectsd.preset", "644"],
+]

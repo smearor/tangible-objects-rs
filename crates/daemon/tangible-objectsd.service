@@ -29,7 +29,7 @@ WatchdogSec=30s
 TimeoutStopSec=15s
 # Filter proxy needs the physical device (input) and the uinput clone.
 SupplementaryGroups=input uinput
-ExecStart=%h/.cargo/bin/tangible-objects --filter --device /dev/input/eventN
+ExecStart=%h/.cargo/bin/tangible-objects --filter --gui --headless --dbus --graphql-listen 0.0.0.0:8080 --mcp-listen 0.0.0.0:8090
 Restart=on-failure
 RestartSec=1
 
