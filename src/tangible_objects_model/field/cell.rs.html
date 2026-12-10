@@ -11,7 +11,7 @@
 <a href=#11 id=11 data-nosnippet>11</a>///
 <a href=#12 id=12 data-nosnippet>12</a>/// Serialized flattened - a TOML `[[fields]]` entry carries `name` plus
 <a href=#13 id=13 data-nosnippet>13</a>/// the region bounds directly.
-<a href=#14 id=14 data-nosnippet>14</a></span><span class="attr">#[derive(Debug, Clone, Serialize, Deserialize)]
+<a href=#14 id=14 data-nosnippet>14</a></span><span class="attr">#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 <a href=#15 id=15 data-nosnippet>15</a>#[cfg_attr(feature = <span class="string">"async-graphql"</span>, derive(async_graphql::SimpleObject))]
 <a href=#16 id=16 data-nosnippet>16</a>#[cfg_attr(feature = <span class="string">"cynic"</span>, derive(cynic::QueryFragment))]
 <a href=#17 id=17 data-nosnippet>17</a>#[cfg_attr(

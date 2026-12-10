@@ -369,234 +369,252 @@
 <a href=#369 id=369 data-nosnippet>369</a>                    BackgroundAlpha::from_percent(runtime.background_alpha().percent());
 <a href=#370 id=370 data-nosnippet>370</a>                s.refresh_hot_signature();
 <a href=#371 id=371 data-nosnippet>371</a>            }
-<a href=#372 id=372 data-nosnippet>372</a>            runtime.publish_snapshot(engine.touches(), engine.tracked());
-<a href=#373 id=373 data-nosnippet>373</a>            <span class="kw">continue</span>;
-<a href=#374 id=374 data-nosnippet>374</a>        }
-<a href=#375 id=375 data-nosnippet>375</a>
-<a href=#376 id=376 data-nosnippet>376</a>        <span class="kw">let </span>events = <span class="kw">match </span>device.fetch_events() {
-<a href=#377 id=377 data-nosnippet>377</a>            <span class="prelude-val">Ok</span>(events) =&gt; events,
-<a href=#378 id=378 data-nosnippet>378</a>            <span class="prelude-val">Err</span>(e) =&gt; {
-<a href=#379 id=379 data-nosnippet>379</a>                <span class="macro">error!</span>(error = %e, <span class="string">"device read failed - evdev loop exits"</span>);
-<a href=#380 id=380 data-nosnippet>380</a>                <span class="kw">break</span>;
-<a href=#381 id=381 data-nosnippet>381</a>            }
-<a href=#382 id=382 data-nosnippet>382</a>        };
-<a href=#383 id=383 data-nosnippet>383</a>        <span class="kw">for </span>raw <span class="kw">in </span>events {
-<a href=#384 id=384 data-nosnippet>384</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="kw-2">&amp;</span>recording {
-<a href=#385 id=385 data-nosnippet>385</a>                session.record_event(<span class="kw-2">&amp;</span>raw, session_start.elapsed().as_secs_f64());
-<a href=#386 id=386 data-nosnippet>386</a>            }
-<a href=#387 id=387 data-nosnippet>387</a>            touch_state.process(<span class="kw-2">&amp;</span>raw);
-<a href=#388 id=388 data-nosnippet>388</a>
-<a href=#389 id=389 data-nosnippet>389</a>            <span class="comment">// The engine builds its own touch state from every event —
-<a href=#390 id=390 data-nosnippet>390</a>            // feeding it only SYN_REPORTs leaves that state empty and no
-<a href=#391 id=391 data-nosnippet>391</a>            // figure ever matches. With a proxy the engine always runs:
-<a href=#392 id=392 data-nosnippet>392</a>            // suppression needs the frame's matches regardless of the
-<a href=#393 id=393 data-nosnippet>393</a>            // GUI's display mode.
-<a href=#394 id=394 data-nosnippet>394</a>            </span><span class="kw">let </span>frame = <span class="kw">if </span>mode_runs_engine(<span class="kw-2">&amp;</span>state) || proxy.is_some() {
-<a href=#395 id=395 data-nosnippet>395</a>                <span class="kw">if </span>recording.is_some() {
-<a href=#396 id=396 data-nosnippet>396</a>                    engine.process_with_diagnostics(<span class="kw-2">&amp;</span>raw)
-<a href=#397 id=397 data-nosnippet>397</a>                } <span class="kw">else </span>{
-<a href=#398 id=398 data-nosnippet>398</a>                    engine.process(<span class="kw-2">&amp;</span>raw)
-<a href=#399 id=399 data-nosnippet>399</a>                }
-<a href=#400 id=400 data-nosnippet>400</a>            } <span class="kw">else </span>{
-<a href=#401 id=401 data-nosnippet>401</a>                <span class="prelude-val">None
-<a href=#402 id=402 data-nosnippet>402</a>            </span>};
-<a href=#403 id=403 data-nosnippet>403</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(proxy) = <span class="kw-2">&amp;mut </span>proxy {
-<a href=#404 id=404 data-nosnippet>404</a>                proxy.push(raw);
-<a href=#405 id=405 data-nosnippet>405</a>            }
-<a href=#406 id=406 data-nosnippet>406</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(<span class="kw-2">ref </span>frame) = frame {
-<a href=#407 id=407 data-nosnippet>407</a>                frame_no += <span class="number">1</span>;
-<a href=#408 id=408 data-nosnippet>408</a>                runtime.publish(frame, engine.tracked());
-<a href=#409 id=409 data-nosnippet>409</a>                (hooks.drain_control_commands)(
-<a href=#410 id=410 data-nosnippet>410</a>                    <span class="kw-2">&amp;mut </span>runtime,
-<a href=#411 id=411 data-nosnippet>411</a>                    <span class="kw-2">&amp;mut </span>recording,
-<a href=#412 id=412 data-nosnippet>412</a>                    <span class="kw-2">&amp;mut </span>engine,
-<a href=#413 id=413 data-nosnippet>413</a>                    proxy.as_mut(),
-<a href=#414 id=414 data-nosnippet>414</a>                    device.name(),
-<a href=#415 id=415 data-nosnippet>415</a>                );
-<a href=#416 id=416 data-nosnippet>416</a>                <span class="comment">// Close the suppressed frame: the clone receives the
-<a href=#417 id=417 data-nosnippet>417</a>                // union of every stage's forwarded events. Emit
-<a href=#418 id=418 data-nosnippet>418</a>                // failures are logged - detection keeps running on the
-<a href=#419 id=419 data-nosnippet>419</a>                // still-grabbed device.
-<a href=#420 id=420 data-nosnippet>420</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(proxy) = <span class="kw-2">&amp;mut </span>proxy
-<a href=#421 id=421 data-nosnippet>421</a>                    &amp;&amp; <span class="kw">let </span><span class="prelude-val">Err</span>(error) = proxy.finish_frame(<span class="kw-2">&amp;</span>engine, frame)
-<a href=#422 id=422 data-nosnippet>422</a>                {
-<a href=#423 id=423 data-nosnippet>423</a>                    <span class="macro">error!</span>(%error, <span class="string">"proxy emit failed"</span>);
-<a href=#424 id=424 data-nosnippet>424</a>                }
-<a href=#425 id=425 data-nosnippet>425</a>                <span class="comment">// A finished spell-training session queues its spell
-<a href=#426 id=426 data-nosnippet>426</a>                // as a persistent registration through the normal
-<a href=#427 id=427 data-nosnippet>427</a>                // command path (drain → `spells.d` + lifecycle event).
-<a href=#428 id=428 data-nosnippet>428</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(spell) = engine.take_trained_spell() {
-<a href=#429 id=429 data-nosnippet>429</a>                    <span class="macro">info!</span>(name = %spell.name, <span class="string">"spell training completed"</span>);
-<a href=#430 id=430 data-nosnippet>430</a>                    <span class="kw">let </span>(command, _rx) = ControlCommand::register(
-<a href=#431 id=431 data-nosnippet>431</a>                        Registration::Spell(spell),
-<a href=#432 id=432 data-nosnippet>432</a>                        <span class="prelude-val">None</span>,
-<a href=#433 id=433 data-nosnippet>433</a>                        Lifetime::Persistent,
-<a href=#434 id=434 data-nosnippet>434</a>                    );
-<a href=#435 id=435 data-nosnippet>435</a>                    <span class="kw">let _ </span>= handle.try_send_command(command);
-<a href=#436 id=436 data-nosnippet>436</a>                }
-<a href=#437 id=437 data-nosnippet>437</a>                runtime.set_recording_status(recording.as_ref().map(hooks.status_of_session));
-<a href=#438 id=438 data-nosnippet>438</a>                <span class="kw">if let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state.lock() {
-<a href=#439 id=439 data-nosnippet>439</a>                    s.message = runtime.message().map(str::to_string);
-<a href=#440 id=440 data-nosnippet>440</a>                    s.visible = runtime.gui_visible();
-<a href=#441 id=441 data-nosnippet>441</a>                    s.rotation = runtime.display_rotation();
-<a href=#442 id=442 data-nosnippet>442</a>                    s.dead_zones_visible = runtime.dead_zones_visible();
-<a href=#443 id=443 data-nosnippet>443</a>                    s.spells_visible = runtime.spells_visible();
-<a href=#444 id=444 data-nosnippet>444</a>                    s.dead_zones = engine.dead_zones().to_vec();
-<a href=#445 id=445 data-nosnippet>445</a>                    s.trajectories = engine
-<a href=#446 id=446 data-nosnippet>446</a>                        .gesture_trajectories()
-<a href=#447 id=447 data-nosnippet>447</a>                        .values()
-<a href=#448 id=448 data-nosnippet>448</a>                        .map(|traj| traj.points.clone())
-<a href=#449 id=449 data-nosnippet>449</a>                        .collect();
-<a href=#450 id=450 data-nosnippet>450</a>                    s.spell_diagnostics = engine.spell_diagnostics().cloned();
-<a href=#451 id=451 data-nosnippet>451</a>                    s.spell_candidates = engine.live_spell_candidates();
-<a href=#452 id=452 data-nosnippet>452</a>                    s.spell_training_progress = engine.spell_training_progress();
-<a href=#453 id=453 data-nosnippet>453</a>                    <span class="kw">if let </span><span class="prelude-val">Some</span>(matched) = frame.spell_matches.first() {
-<a href=#454 id=454 data-nosnippet>454</a>                        s.last_spell = <span class="prelude-val">Some</span>((matched.clone(), std::time::Instant::now()));
-<a href=#455 id=455 data-nosnippet>455</a>                    }
-<a href=#456 id=456 data-nosnippet>456</a>                    s.dead_zone_filtered = frame.dead_zone_filtered;
-<a href=#457 id=457 data-nosnippet>457</a>                    s.field_suppressed = frame.field_suppressed;
-<a href=#458 id=458 data-nosnippet>458</a>                    s.gesture_slots = frame.gesture_slots.clone();
-<a href=#459 id=459 data-nosnippet>459</a>                    s.consumed_slots = frame.consumed_slots.clone();
-<a href=#460 id=460 data-nosnippet>460</a>                    s.edge_margin = engine.edge_margin();
-<a href=#461 id=461 data-nosnippet>461</a>                    s.edge_margin_visible = runtime.edge_margin_visible();
-<a href=#462 id=462 data-nosnippet>462</a>                    s.fields_visible = runtime.fields_visible();
-<a href=#463 id=463 data-nosnippet>463</a>                    s.field_sets = engine.field_sets().to_vec();
-<a href=#464 id=464 data-nosnippet>464</a>                    s.field_set_rows = field_set_rows(<span class="kw-2">&amp;</span>engine);
-<a href=#465 id=465 data-nosnippet>465</a>                    s.spells = engine.spells().to_vec();
-<a href=#466 id=466 data-nosnippet>466</a>                    s.spell_rows = spell_rows(<span class="kw-2">&amp;</span>engine);
-<a href=#467 id=467 data-nosnippet>467</a>                    s.profiles = handle.profiles();
-<a href=#468 id=468 data-nosnippet>468</a>                    s.ruler_visible = runtime.ruler_visible();
-<a href=#469 id=469 data-nosnippet>469</a>                    s.grid_visible = runtime.grid_visible();
-<a href=#470 id=470 data-nosnippet>470</a>                    s.positions_visible = runtime.positions_visible();
-<a href=#471 id=471 data-nosnippet>471</a>                    s.seats_visible = runtime.seats_visible();
-<a href=#472 id=472 data-nosnippet>472</a>                    s.seat_sessions = handle.seat_sessions();
-<a href=#473 id=473 data-nosnippet>473</a>                    s.touch_passthrough = runtime.touch_passthrough();
-<a href=#474 id=474 data-nosnippet>474</a>                    runtime.set_input_region_diagnostics(s.input_region_diagnostics.clone());
-<a href=#475 id=475 data-nosnippet>475</a>                    s.filter_mode = runtime.filter_mode();
-<a href=#476 id=476 data-nosnippet>476</a>                    s.completion = engine.completion();
-<a href=#477 id=477 data-nosnippet>477</a>                    s.legacy_mode = runtime.legacy_mode();
-<a href=#478 id=478 data-nosnippet>478</a>                    s.filter_stability = runtime
-<a href=#479 id=479 data-nosnippet>479</a>                        .filter_stability()
-<a href=#480 id=480 data-nosnippet>480</a>                        .map(|frames| frames.as_u64())
-<a href=#481 id=481 data-nosnippet>481</a>                        .unwrap_or(<span class="number">0</span>);
-<a href=#482 id=482 data-nosnippet>482</a>                    s.metrics = runtime.metrics().clone();
-<a href=#483 id=483 data-nosnippet>483</a>                    s.pattern_styles = engine
-<a href=#484 id=484 data-nosnippet>484</a>                        .patterns()
-<a href=#485 id=485 data-nosnippet>485</a>                        .iter()
-<a href=#486 id=486 data-nosnippet>486</a>                        .map(|pattern| <span class="kw">crate</span>::pattern_style::PatternStyle {
-<a href=#487 id=487 data-nosnippet>487</a>                            pattern_id: pattern.id,
-<a href=#488 id=488 data-nosnippet>488</a>                            color: pattern.color,
-<a href=#489 id=489 data-nosnippet>489</a>                            shape: pattern.shape.clone(),
-<a href=#490 id=490 data-nosnippet>490</a>                        })
-<a href=#491 id=491 data-nosnippet>491</a>                        .collect();
-<a href=#492 id=492 data-nosnippet>492</a>                    s.incoming_contacts = engine.incoming_contacts();
-<a href=#493 id=493 data-nosnippet>493</a>                    s.edge_filtered = engine.edge_filtered();
-<a href=#494 id=494 data-nosnippet>494</a>                    <span class="kw">let </span>(mode_suppressed, forwarded) = <span class="kw">match </span><span class="kw-2">&amp;</span>proxy {
-<a href=#495 id=495 data-nosnippet>495</a>                        <span class="prelude-val">Some</span>(proxy) =&gt; {
-<a href=#496 id=496 data-nosnippet>496</a>                            <span class="kw">let </span>suppressed = proxy.suppressed_count() <span class="kw">as </span>u32;
-<a href=#497 id=497 data-nosnippet>497</a>                            (
-<a href=#498 id=498 data-nosnippet>498</a>                                suppressed.into(),
-<a href=#499 id=499 data-nosnippet>499</a>                                ContactCount::from(
-<a href=#500 id=500 data-nosnippet>500</a>                                    (frame.touches.len() <span class="kw">as </span>u32).saturating_sub(suppressed),
-<a href=#501 id=501 data-nosnippet>501</a>                                ),
-<a href=#502 id=502 data-nosnippet>502</a>                            )
-<a href=#503 id=503 data-nosnippet>503</a>                        }
-<a href=#504 id=504 data-nosnippet>504</a>                        <span class="prelude-val">None </span>=&gt; virtual_suppression(
-<a href=#505 id=505 data-nosnippet>505</a>                            <span class="kw-2">&amp;</span>engine,
-<a href=#506 id=506 data-nosnippet>506</a>                            runtime.filter_mode(),
-<a href=#507 id=507 data-nosnippet>507</a>                            (<span class="kw-2">&amp;</span>frame.touches).into(),
-<a href=#508 id=508 data-nosnippet>508</a>                        ),
-<a href=#509 id=509 data-nosnippet>509</a>                    };
-<a href=#510 id=510 data-nosnippet>510</a>                    s.mode_suppressed = mode_suppressed;
-<a href=#511 id=511 data-nosnippet>511</a>                    s.forwarded = forwarded;
-<a href=#512 id=512 data-nosnippet>512</a>                    s.field_set_count = engine.field_set_count();
-<a href=#513 id=513 data-nosnippet>513</a>                    s.field_count = engine.field_count();
-<a href=#514 id=514 data-nosnippet>514</a>                    s.occupied_fields = engine.occupied_field_count();
-<a href=#515 id=515 data-nosnippet>515</a>                    <span class="kw">if let </span><span class="prelude-val">Some</span>(request) = s.background_alpha_request.take() {
-<a href=#516 id=516 data-nosnippet>516</a>                        runtime.set_background_alpha(request.percent().into());
-<a href=#517 id=517 data-nosnippet>517</a>                    }
-<a href=#518 id=518 data-nosnippet>518</a>                    s.background_alpha =
-<a href=#519 id=519 data-nosnippet>519</a>                        BackgroundAlpha::from_percent(runtime.background_alpha().percent());
-<a href=#520 id=520 data-nosnippet>520</a>                    s.refresh_hot_signature();
-<a href=#521 id=521 data-nosnippet>521</a>                }
-<a href=#522 id=522 data-nosnippet>522</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(profile) = runtime.training_tick(<span class="kw-2">&amp;</span>frame.touches) {
-<a href=#523 id=523 data-nosnippet>523</a>                    <span class="macro">info!</span>(name = %profile.name, <span class="string">"training completed"</span>);
-<a href=#524 id=524 data-nosnippet>524</a>                    runtime.set_message(<span class="prelude-val">None</span>);
-<a href=#525 id=525 data-nosnippet>525</a>                    (hooks.register_profile)(<span class="kw-2">&amp;mut </span>runtime, <span class="kw-2">&amp;mut </span>engine, profile);
-<a href=#526 id=526 data-nosnippet>526</a>                }
-<a href=#527 id=527 data-nosnippet>527</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="kw-2">&amp;mut </span>recording {
-<a href=#528 id=528 data-nosnippet>528</a>                    session.record_frame(
-<a href=#529 id=529 data-nosnippet>529</a>                        FrameNumber::new(frame_no),
-<a href=#530 id=530 data-nosnippet>530</a>                        Milliseconds::from(session_start.elapsed()),
-<a href=#531 id=531 data-nosnippet>531</a>                        frame,
-<a href=#532 id=532 data-nosnippet>532</a>                        engine.tracked(),
-<a href=#533 id=533 data-nosnippet>533</a>                    );
-<a href=#534 id=534 data-nosnippet>534</a>                }
-<a href=#535 id=535 data-nosnippet>535</a>            }
-<a href=#536 id=536 data-nosnippet>536</a>
-<a href=#537 id=537 data-nosnippet>537</a>            <span class="kw">if </span>raw.is_syn_report()
-<a href=#538 id=538 data-nosnippet>538</a>                &amp;&amp; <span class="kw">let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state.lock()
-<a href=#539 id=539 data-nosnippet>539</a>            {
-<a href=#540 id=540 data-nosnippet>540</a>                <span class="comment">// In live mode the frame's own touch list is authoritative:
-<a href=#541 id=541 data-nosnippet>541</a>                // `touch_indices` in matches index into it (slot-sorted).
-<a href=#542 id=542 data-nosnippet>542</a>                // The GUI's touch_state (HashMap order) would misalign them
-<a href=#543 id=543 data-nosnippet>543</a>                // and draw figure lines across objects.
-<a href=#544 id=544 data-nosnippet>544</a>                </span><span class="kw">let </span><span class="kw-2">mut </span>touches = <span class="kw">match </span><span class="kw-2">&amp;</span>frame {
-<a href=#545 id=545 data-nosnippet>545</a>                    <span class="prelude-val">Some</span>(engine_frame) =&gt; engine_frame.touches.clone(),
-<a href=#546 id=546 data-nosnippet>546</a>                    <span class="comment">// Non-live modes bypass `engine.process` - apply the
-<a href=#547 id=547 data-nosnippet>547</a>                    // ingest filters separately so dead zones and edge
-<a href=#548 id=548 data-nosnippet>548</a>                    // ghosts stay out of training captures.
-<a href=#549 id=549 data-nosnippet>549</a>                    </span><span class="prelude-val">None </span>=&gt; {
-<a href=#550 id=550 data-nosnippet>550</a>                        <span class="kw">let </span><span class="kw-2">mut </span>touches = touch_state.active_touches();
-<a href=#551 id=551 data-nosnippet>551</a>                        engine.filter_touches(<span class="kw-2">&amp;mut </span>touches);
-<a href=#552 id=552 data-nosnippet>552</a>                        touches
-<a href=#553 id=553 data-nosnippet>553</a>                    }
-<a href=#554 id=554 data-nosnippet>554</a>                };
-<a href=#555 id=555 data-nosnippet>555</a>                <span class="comment">// Card-area contacts are GUI interactions, not surface
-<a href=#556 id=556 data-nosnippet>556</a>                // points - a tap on a card must not break the stability
-<a href=#557 id=557 data-nosnippet>557</a>                // window (e.g. tapping "save profile" mid-capture).
-<a href=#558 id=558 data-nosnippet>558</a>                // Non-live frames only: in live mode `match`es index
-<a href=#559 id=559 data-nosnippet>559</a>                // into the engine's own touch list, so shrinking it
-<a href=#560 id=560 data-nosnippet>560</a>                // here would desync the two and panic in draw.
-<a href=#561 id=561 data-nosnippet>561</a>                // Grab evaluation runs on the unfiltered set - a card
-<a href=#562 id=562 data-nosnippet>562</a>                // tap's touch-down must bind the slot before
-<a href=#563 id=563 data-nosnippet>563</a>                // `filter_card_touches` drops it below.
-<a href=#564 id=564 data-nosnippet>564</a>                </span>s.sync_card_grabs(<span class="kw-2">&amp;</span>touches);
-<a href=#565 id=565 data-nosnippet>565</a>                <span class="kw">if </span>frame.is_none() {
-<a href=#566 id=566 data-nosnippet>566</a>                    s.filter_card_touches(<span class="kw-2">&amp;mut </span>touches);
-<a href=#567 id=567 data-nosnippet>567</a>                }
-<a href=#568 id=568 data-nosnippet>568</a>                <span class="comment">// Training mode: flag contact sets that already match a
-<a href=#569 id=569 data-nosnippet>569</a>                // registered profile - the card warns before a figure
-<a href=#570 id=570 data-nosnippet>570</a>                // gets trained twice. `frame.is_none()` is the non-live
-<a href=#571 id=571 data-nosnippet>571</a>                // branch; live frames report real matches instead.
-<a href=#572 id=572 data-nosnippet>572</a>                </span>s.training_match = <span class="kw">if </span>frame.is_none() {
-<a href=#573 id=573 data-nosnippet>573</a>                    engine
-<a href=#574 id=574 data-nosnippet>574</a>                        .find_matches_including_disabled((<span class="kw-2">&amp;</span>touches).into())
-<a href=#575 id=575 data-nosnippet>575</a>                        .first()
-<a href=#576 id=576 data-nosnippet>576</a>                        .map(|matched| matched.pattern_name.clone())
-<a href=#577 id=577 data-nosnippet>577</a>                } <span class="kw">else </span>{
-<a href=#578 id=578 data-nosnippet>578</a>                    <span class="prelude-val">None
-<a href=#579 id=579 data-nosnippet>579</a>                </span>};
-<a href=#580 id=580 data-nosnippet>580</a>                <span class="kw">let </span>count = touches.len();
-<a href=#581 id=581 data-nosnippet>581</a>                <span class="kw">let </span>matches = frame.map(|f| f.matches).unwrap_or_default();
-<a href=#582 id=582 data-nosnippet>582</a>
-<a href=#583 id=583 data-nosnippet>583</a>                <span class="comment">// Stability check (for training mode).
-<a href=#584 id=584 data-nosnippet>584</a>                </span><span class="kw">if </span>stable_count == <span class="prelude-val">Some</span>(count) &amp;&amp; count &gt;= <span class="number">3 </span>{
-<a href=#585 id=585 data-nosnippet>585</a>                    stable_frames += <span class="number">1</span>;
-<a href=#586 id=586 data-nosnippet>586</a>                } <span class="kw">else </span>{
-<a href=#587 id=587 data-nosnippet>587</a>                    stable_count = <span class="prelude-val">Some</span>(count);
-<a href=#588 id=588 data-nosnippet>588</a>                    stable_frames = <span class="number">0</span>;
-<a href=#589 id=589 data-nosnippet>589</a>                }
-<a href=#590 id=590 data-nosnippet>590</a>
-<a href=#591 id=591 data-nosnippet>591</a>                s.touches = touches;
-<a href=#592 id=592 data-nosnippet>592</a>                s.unfiltered_touches = touch_state.active_touches();
-<a href=#593 id=593 data-nosnippet>593</a>                s.tracked = engine.tracked().to_vec();
-<a href=#594 id=594 data-nosnippet>594</a>                s.matches = matches;
-<a href=#595 id=595 data-nosnippet>595</a>                s.stable_frames = stable_frames;
-<a href=#596 id=596 data-nosnippet>596</a>                s.stable = stable_frames &gt;= STABLE_THRESHOLD &amp;&amp; count &gt;= <span class="number">3</span>;
-<a href=#597 id=597 data-nosnippet>597</a>                s.refresh_hot_signature();
-<a href=#598 id=598 data-nosnippet>598</a>            }
-<a href=#599 id=599 data-nosnippet>599</a>        }
-<a href=#600 id=600 data-nosnippet>600</a>    }
-<a href=#601 id=601 data-nosnippet>601</a>}
+<a href=#372 id=372 data-nosnippet>372</a>            <span class="comment">// Idle tick: pending field debounces (e.g. a lift that was
+<a href=#373 id=373 data-nosnippet>373</a>            // the last contact) only confirm when frames keep arriving -
+<a href=#374 id=374 data-nosnippet>374</a>            // tick the tracker with the unchanged touch set so the
+<a href=#375 id=375 data-nosnippet>375</a>            // events still fire. The proxy's guarded holds and
+<a href=#376 id=376 data-nosnippet>376</a>            // suppression hysteresis starve the same way, so the tick
+<a href=#377 id=377 data-nosnippet>377</a>            // frame also closes a pipeline frame. Only when the engine
+<a href=#378 id=378 data-nosnippet>378</a>            // is actually fed: an unfed touch_state is empty and would
+<a href=#379 id=379 data-nosnippet>379</a>            // fabricate lifts.
+<a href=#380 id=380 data-nosnippet>380</a>            </span><span class="kw">if </span>(mode_runs_engine(<span class="kw-2">&amp;</span>state) || proxy.is_some())
+<a href=#381 id=381 data-nosnippet>381</a>                &amp;&amp; <span class="kw">let </span><span class="prelude-val">Some</span>(frame) = engine.tick()
+<a href=#382 id=382 data-nosnippet>382</a>            {
+<a href=#383 id=383 data-nosnippet>383</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(proxy) = <span class="kw-2">&amp;mut </span>proxy
+<a href=#384 id=384 data-nosnippet>384</a>                    &amp;&amp; <span class="kw">let </span><span class="prelude-val">Err</span>(error) = proxy.finish_frame(<span class="kw-2">&amp;</span>engine, <span class="kw-2">&amp;</span>frame)
+<a href=#385 id=385 data-nosnippet>385</a>                {
+<a href=#386 id=386 data-nosnippet>386</a>                    <span class="macro">error!</span>(%error, <span class="string">"proxy emit failed on idle tick"</span>);
+<a href=#387 id=387 data-nosnippet>387</a>                }
+<a href=#388 id=388 data-nosnippet>388</a>                runtime.publish_events(frame.events);
+<a href=#389 id=389 data-nosnippet>389</a>            }
+<a href=#390 id=390 data-nosnippet>390</a>            runtime.publish_snapshot(engine.touches(), engine.tracked());
+<a href=#391 id=391 data-nosnippet>391</a>            <span class="kw">continue</span>;
+<a href=#392 id=392 data-nosnippet>392</a>        }
+<a href=#393 id=393 data-nosnippet>393</a>
+<a href=#394 id=394 data-nosnippet>394</a>        <span class="kw">let </span>events = <span class="kw">match </span>device.fetch_events() {
+<a href=#395 id=395 data-nosnippet>395</a>            <span class="prelude-val">Ok</span>(events) =&gt; events,
+<a href=#396 id=396 data-nosnippet>396</a>            <span class="prelude-val">Err</span>(e) =&gt; {
+<a href=#397 id=397 data-nosnippet>397</a>                <span class="macro">error!</span>(error = %e, <span class="string">"device read failed - evdev loop exits"</span>);
+<a href=#398 id=398 data-nosnippet>398</a>                <span class="kw">break</span>;
+<a href=#399 id=399 data-nosnippet>399</a>            }
+<a href=#400 id=400 data-nosnippet>400</a>        };
+<a href=#401 id=401 data-nosnippet>401</a>        <span class="kw">for </span>raw <span class="kw">in </span>events {
+<a href=#402 id=402 data-nosnippet>402</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="kw-2">&amp;</span>recording {
+<a href=#403 id=403 data-nosnippet>403</a>                session.record_event(<span class="kw-2">&amp;</span>raw, session_start.elapsed().as_secs_f64());
+<a href=#404 id=404 data-nosnippet>404</a>            }
+<a href=#405 id=405 data-nosnippet>405</a>            touch_state.process(<span class="kw-2">&amp;</span>raw);
+<a href=#406 id=406 data-nosnippet>406</a>
+<a href=#407 id=407 data-nosnippet>407</a>            <span class="comment">// The engine builds its own touch state from every event —
+<a href=#408 id=408 data-nosnippet>408</a>            // feeding it only SYN_REPORTs leaves that state empty and no
+<a href=#409 id=409 data-nosnippet>409</a>            // figure ever matches. With a proxy the engine always runs:
+<a href=#410 id=410 data-nosnippet>410</a>            // suppression needs the frame's matches regardless of the
+<a href=#411 id=411 data-nosnippet>411</a>            // GUI's display mode.
+<a href=#412 id=412 data-nosnippet>412</a>            </span><span class="kw">let </span>frame = <span class="kw">if </span>mode_runs_engine(<span class="kw-2">&amp;</span>state) || proxy.is_some() {
+<a href=#413 id=413 data-nosnippet>413</a>                <span class="kw">if </span>recording.is_some() {
+<a href=#414 id=414 data-nosnippet>414</a>                    engine.process_with_diagnostics(<span class="kw-2">&amp;</span>raw)
+<a href=#415 id=415 data-nosnippet>415</a>                } <span class="kw">else </span>{
+<a href=#416 id=416 data-nosnippet>416</a>                    engine.process(<span class="kw-2">&amp;</span>raw)
+<a href=#417 id=417 data-nosnippet>417</a>                }
+<a href=#418 id=418 data-nosnippet>418</a>            } <span class="kw">else </span>{
+<a href=#419 id=419 data-nosnippet>419</a>                <span class="prelude-val">None
+<a href=#420 id=420 data-nosnippet>420</a>            </span>};
+<a href=#421 id=421 data-nosnippet>421</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(proxy) = <span class="kw-2">&amp;mut </span>proxy {
+<a href=#422 id=422 data-nosnippet>422</a>                proxy.push(raw);
+<a href=#423 id=423 data-nosnippet>423</a>            }
+<a href=#424 id=424 data-nosnippet>424</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(<span class="kw-2">ref </span>frame) = frame {
+<a href=#425 id=425 data-nosnippet>425</a>                frame_no += <span class="number">1</span>;
+<a href=#426 id=426 data-nosnippet>426</a>                runtime.publish(frame, engine.tracked());
+<a href=#427 id=427 data-nosnippet>427</a>                (hooks.drain_control_commands)(
+<a href=#428 id=428 data-nosnippet>428</a>                    <span class="kw-2">&amp;mut </span>runtime,
+<a href=#429 id=429 data-nosnippet>429</a>                    <span class="kw-2">&amp;mut </span>recording,
+<a href=#430 id=430 data-nosnippet>430</a>                    <span class="kw-2">&amp;mut </span>engine,
+<a href=#431 id=431 data-nosnippet>431</a>                    proxy.as_mut(),
+<a href=#432 id=432 data-nosnippet>432</a>                    device.name(),
+<a href=#433 id=433 data-nosnippet>433</a>                );
+<a href=#434 id=434 data-nosnippet>434</a>                <span class="comment">// Close the suppressed frame: the clone receives the
+<a href=#435 id=435 data-nosnippet>435</a>                // union of every stage's forwarded events. Emit
+<a href=#436 id=436 data-nosnippet>436</a>                // failures are logged - detection keeps running on the
+<a href=#437 id=437 data-nosnippet>437</a>                // still-grabbed device.
+<a href=#438 id=438 data-nosnippet>438</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(proxy) = <span class="kw-2">&amp;mut </span>proxy
+<a href=#439 id=439 data-nosnippet>439</a>                    &amp;&amp; <span class="kw">let </span><span class="prelude-val">Err</span>(error) = proxy.finish_frame(<span class="kw-2">&amp;</span>engine, frame)
+<a href=#440 id=440 data-nosnippet>440</a>                {
+<a href=#441 id=441 data-nosnippet>441</a>                    <span class="macro">error!</span>(%error, <span class="string">"proxy emit failed"</span>);
+<a href=#442 id=442 data-nosnippet>442</a>                }
+<a href=#443 id=443 data-nosnippet>443</a>                <span class="comment">// A finished spell-training session queues its spell
+<a href=#444 id=444 data-nosnippet>444</a>                // as a persistent registration through the normal
+<a href=#445 id=445 data-nosnippet>445</a>                // command path (drain → `spells.d` + lifecycle event).
+<a href=#446 id=446 data-nosnippet>446</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(spell) = engine.take_trained_spell() {
+<a href=#447 id=447 data-nosnippet>447</a>                    <span class="macro">info!</span>(name = %spell.name, <span class="string">"spell training completed"</span>);
+<a href=#448 id=448 data-nosnippet>448</a>                    <span class="kw">let </span>(command, _rx) = ControlCommand::register(
+<a href=#449 id=449 data-nosnippet>449</a>                        Registration::Spell(spell),
+<a href=#450 id=450 data-nosnippet>450</a>                        <span class="prelude-val">None</span>,
+<a href=#451 id=451 data-nosnippet>451</a>                        Lifetime::Persistent,
+<a href=#452 id=452 data-nosnippet>452</a>                    );
+<a href=#453 id=453 data-nosnippet>453</a>                    <span class="kw">let _ </span>= handle.try_send_command(command);
+<a href=#454 id=454 data-nosnippet>454</a>                }
+<a href=#455 id=455 data-nosnippet>455</a>                runtime.set_recording_status(recording.as_ref().map(hooks.status_of_session));
+<a href=#456 id=456 data-nosnippet>456</a>                <span class="kw">if let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state.lock() {
+<a href=#457 id=457 data-nosnippet>457</a>                    s.message = runtime.message().map(str::to_string);
+<a href=#458 id=458 data-nosnippet>458</a>                    s.visible = runtime.gui_visible();
+<a href=#459 id=459 data-nosnippet>459</a>                    s.rotation = runtime.display_rotation();
+<a href=#460 id=460 data-nosnippet>460</a>                    s.dead_zones_visible = runtime.dead_zones_visible();
+<a href=#461 id=461 data-nosnippet>461</a>                    s.spells_visible = runtime.spells_visible();
+<a href=#462 id=462 data-nosnippet>462</a>                    s.dead_zones = engine.dead_zones().to_vec();
+<a href=#463 id=463 data-nosnippet>463</a>                    s.trajectories = engine
+<a href=#464 id=464 data-nosnippet>464</a>                        .gesture_trajectories()
+<a href=#465 id=465 data-nosnippet>465</a>                        .values()
+<a href=#466 id=466 data-nosnippet>466</a>                        .map(|traj| traj.points.clone())
+<a href=#467 id=467 data-nosnippet>467</a>                        .collect();
+<a href=#468 id=468 data-nosnippet>468</a>                    s.spell_diagnostics = engine.spell_diagnostics().cloned();
+<a href=#469 id=469 data-nosnippet>469</a>                    s.spell_candidates = engine.live_spell_candidates();
+<a href=#470 id=470 data-nosnippet>470</a>                    s.spell_training_progress = engine.spell_training_progress();
+<a href=#471 id=471 data-nosnippet>471</a>                    <span class="kw">if let </span><span class="prelude-val">Some</span>(matched) = frame.spell_matches.first() {
+<a href=#472 id=472 data-nosnippet>472</a>                        s.last_spell = <span class="prelude-val">Some</span>((matched.clone(), std::time::Instant::now()));
+<a href=#473 id=473 data-nosnippet>473</a>                    }
+<a href=#474 id=474 data-nosnippet>474</a>                    s.dead_zone_filtered = frame.dead_zone_filtered;
+<a href=#475 id=475 data-nosnippet>475</a>                    s.field_suppressed = frame.field_suppressed;
+<a href=#476 id=476 data-nosnippet>476</a>                    s.gesture_slots = frame.gesture_slots.clone();
+<a href=#477 id=477 data-nosnippet>477</a>                    s.consumed_slots = frame.consumed_slots.clone();
+<a href=#478 id=478 data-nosnippet>478</a>                    s.edge_margin = engine.edge_margin();
+<a href=#479 id=479 data-nosnippet>479</a>                    s.edge_margin_visible = runtime.edge_margin_visible();
+<a href=#480 id=480 data-nosnippet>480</a>                    s.fields_visible = runtime.fields_visible();
+<a href=#481 id=481 data-nosnippet>481</a>                    s.field_sets = engine.field_sets().to_vec();
+<a href=#482 id=482 data-nosnippet>482</a>                    s.field_set_rows = field_set_rows(<span class="kw-2">&amp;</span>engine);
+<a href=#483 id=483 data-nosnippet>483</a>                    s.spells = engine.spells().to_vec();
+<a href=#484 id=484 data-nosnippet>484</a>                    s.spell_rows = spell_rows(<span class="kw-2">&amp;</span>engine);
+<a href=#485 id=485 data-nosnippet>485</a>                    s.profiles = handle.profiles();
+<a href=#486 id=486 data-nosnippet>486</a>                    s.ruler_visible = runtime.ruler_visible();
+<a href=#487 id=487 data-nosnippet>487</a>                    s.grid_visible = runtime.grid_visible();
+<a href=#488 id=488 data-nosnippet>488</a>                    s.positions_visible = runtime.positions_visible();
+<a href=#489 id=489 data-nosnippet>489</a>                    s.seats_visible = runtime.seats_visible();
+<a href=#490 id=490 data-nosnippet>490</a>                    s.seat_sessions = handle.seat_sessions();
+<a href=#491 id=491 data-nosnippet>491</a>                    s.touch_passthrough = runtime.touch_passthrough();
+<a href=#492 id=492 data-nosnippet>492</a>                    runtime.set_input_region_diagnostics(s.input_region_diagnostics.clone());
+<a href=#493 id=493 data-nosnippet>493</a>                    s.filter_mode = runtime.filter_mode();
+<a href=#494 id=494 data-nosnippet>494</a>                    s.completion = engine.completion();
+<a href=#495 id=495 data-nosnippet>495</a>                    s.legacy_mode = runtime.legacy_mode();
+<a href=#496 id=496 data-nosnippet>496</a>                    s.filter_stability = runtime
+<a href=#497 id=497 data-nosnippet>497</a>                        .filter_stability()
+<a href=#498 id=498 data-nosnippet>498</a>                        .map(|frames| frames.as_u64())
+<a href=#499 id=499 data-nosnippet>499</a>                        .unwrap_or(<span class="number">0</span>);
+<a href=#500 id=500 data-nosnippet>500</a>                    s.metrics = runtime.metrics().clone();
+<a href=#501 id=501 data-nosnippet>501</a>                    s.pattern_styles = engine
+<a href=#502 id=502 data-nosnippet>502</a>                        .patterns()
+<a href=#503 id=503 data-nosnippet>503</a>                        .iter()
+<a href=#504 id=504 data-nosnippet>504</a>                        .map(|pattern| <span class="kw">crate</span>::pattern_style::PatternStyle {
+<a href=#505 id=505 data-nosnippet>505</a>                            pattern_id: pattern.id,
+<a href=#506 id=506 data-nosnippet>506</a>                            color: pattern.color,
+<a href=#507 id=507 data-nosnippet>507</a>                            shape: pattern.shape.clone(),
+<a href=#508 id=508 data-nosnippet>508</a>                        })
+<a href=#509 id=509 data-nosnippet>509</a>                        .collect();
+<a href=#510 id=510 data-nosnippet>510</a>                    s.incoming_contacts = engine.incoming_contacts();
+<a href=#511 id=511 data-nosnippet>511</a>                    s.edge_filtered = engine.edge_filtered();
+<a href=#512 id=512 data-nosnippet>512</a>                    <span class="kw">let </span>(mode_suppressed, forwarded) = <span class="kw">match </span><span class="kw-2">&amp;</span>proxy {
+<a href=#513 id=513 data-nosnippet>513</a>                        <span class="prelude-val">Some</span>(proxy) =&gt; {
+<a href=#514 id=514 data-nosnippet>514</a>                            <span class="kw">let </span>suppressed = proxy.suppressed_count() <span class="kw">as </span>u32;
+<a href=#515 id=515 data-nosnippet>515</a>                            (
+<a href=#516 id=516 data-nosnippet>516</a>                                suppressed.into(),
+<a href=#517 id=517 data-nosnippet>517</a>                                ContactCount::from(
+<a href=#518 id=518 data-nosnippet>518</a>                                    (frame.touches.len() <span class="kw">as </span>u32).saturating_sub(suppressed),
+<a href=#519 id=519 data-nosnippet>519</a>                                ),
+<a href=#520 id=520 data-nosnippet>520</a>                            )
+<a href=#521 id=521 data-nosnippet>521</a>                        }
+<a href=#522 id=522 data-nosnippet>522</a>                        <span class="prelude-val">None </span>=&gt; virtual_suppression(
+<a href=#523 id=523 data-nosnippet>523</a>                            <span class="kw-2">&amp;</span>engine,
+<a href=#524 id=524 data-nosnippet>524</a>                            runtime.filter_mode(),
+<a href=#525 id=525 data-nosnippet>525</a>                            (<span class="kw-2">&amp;</span>frame.touches).into(),
+<a href=#526 id=526 data-nosnippet>526</a>                        ),
+<a href=#527 id=527 data-nosnippet>527</a>                    };
+<a href=#528 id=528 data-nosnippet>528</a>                    s.mode_suppressed = mode_suppressed;
+<a href=#529 id=529 data-nosnippet>529</a>                    s.forwarded = forwarded;
+<a href=#530 id=530 data-nosnippet>530</a>                    s.field_set_count = engine.field_set_count();
+<a href=#531 id=531 data-nosnippet>531</a>                    s.field_count = engine.field_count();
+<a href=#532 id=532 data-nosnippet>532</a>                    s.occupied_fields = engine.occupied_field_count();
+<a href=#533 id=533 data-nosnippet>533</a>                    <span class="kw">if let </span><span class="prelude-val">Some</span>(request) = s.background_alpha_request.take() {
+<a href=#534 id=534 data-nosnippet>534</a>                        runtime.set_background_alpha(request.percent().into());
+<a href=#535 id=535 data-nosnippet>535</a>                    }
+<a href=#536 id=536 data-nosnippet>536</a>                    s.background_alpha =
+<a href=#537 id=537 data-nosnippet>537</a>                        BackgroundAlpha::from_percent(runtime.background_alpha().percent());
+<a href=#538 id=538 data-nosnippet>538</a>                    s.refresh_hot_signature();
+<a href=#539 id=539 data-nosnippet>539</a>                }
+<a href=#540 id=540 data-nosnippet>540</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(profile) = runtime.training_tick(<span class="kw-2">&amp;</span>frame.touches) {
+<a href=#541 id=541 data-nosnippet>541</a>                    <span class="macro">info!</span>(name = %profile.name, <span class="string">"training completed"</span>);
+<a href=#542 id=542 data-nosnippet>542</a>                    runtime.set_message(<span class="prelude-val">None</span>);
+<a href=#543 id=543 data-nosnippet>543</a>                    (hooks.register_profile)(<span class="kw-2">&amp;mut </span>runtime, <span class="kw-2">&amp;mut </span>engine, profile);
+<a href=#544 id=544 data-nosnippet>544</a>                }
+<a href=#545 id=545 data-nosnippet>545</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(session) = <span class="kw-2">&amp;mut </span>recording {
+<a href=#546 id=546 data-nosnippet>546</a>                    session.record_frame(
+<a href=#547 id=547 data-nosnippet>547</a>                        FrameNumber::new(frame_no),
+<a href=#548 id=548 data-nosnippet>548</a>                        Milliseconds::from(session_start.elapsed()),
+<a href=#549 id=549 data-nosnippet>549</a>                        frame,
+<a href=#550 id=550 data-nosnippet>550</a>                        engine.tracked(),
+<a href=#551 id=551 data-nosnippet>551</a>                    );
+<a href=#552 id=552 data-nosnippet>552</a>                }
+<a href=#553 id=553 data-nosnippet>553</a>            }
+<a href=#554 id=554 data-nosnippet>554</a>
+<a href=#555 id=555 data-nosnippet>555</a>            <span class="kw">if </span>raw.is_syn_report()
+<a href=#556 id=556 data-nosnippet>556</a>                &amp;&amp; <span class="kw">let </span><span class="prelude-val">Ok</span>(<span class="kw-2">mut </span>s) = state.lock()
+<a href=#557 id=557 data-nosnippet>557</a>            {
+<a href=#558 id=558 data-nosnippet>558</a>                <span class="comment">// In live mode the frame's own touch list is authoritative:
+<a href=#559 id=559 data-nosnippet>559</a>                // `touch_indices` in matches index into it (slot-sorted).
+<a href=#560 id=560 data-nosnippet>560</a>                // The GUI's touch_state (HashMap order) would misalign them
+<a href=#561 id=561 data-nosnippet>561</a>                // and draw figure lines across objects.
+<a href=#562 id=562 data-nosnippet>562</a>                </span><span class="kw">let </span><span class="kw-2">mut </span>touches = <span class="kw">match </span><span class="kw-2">&amp;</span>frame {
+<a href=#563 id=563 data-nosnippet>563</a>                    <span class="prelude-val">Some</span>(engine_frame) =&gt; engine_frame.touches.clone(),
+<a href=#564 id=564 data-nosnippet>564</a>                    <span class="comment">// Non-live modes bypass `engine.process` - apply the
+<a href=#565 id=565 data-nosnippet>565</a>                    // ingest filters separately so dead zones and edge
+<a href=#566 id=566 data-nosnippet>566</a>                    // ghosts stay out of training captures.
+<a href=#567 id=567 data-nosnippet>567</a>                    </span><span class="prelude-val">None </span>=&gt; {
+<a href=#568 id=568 data-nosnippet>568</a>                        <span class="kw">let </span><span class="kw-2">mut </span>touches = touch_state.active_touches();
+<a href=#569 id=569 data-nosnippet>569</a>                        engine.filter_touches(<span class="kw-2">&amp;mut </span>touches);
+<a href=#570 id=570 data-nosnippet>570</a>                        touches
+<a href=#571 id=571 data-nosnippet>571</a>                    }
+<a href=#572 id=572 data-nosnippet>572</a>                };
+<a href=#573 id=573 data-nosnippet>573</a>                <span class="comment">// Card-area contacts are GUI interactions, not surface
+<a href=#574 id=574 data-nosnippet>574</a>                // points - a tap on a card must not break the stability
+<a href=#575 id=575 data-nosnippet>575</a>                // window (e.g. tapping "save profile" mid-capture).
+<a href=#576 id=576 data-nosnippet>576</a>                // Non-live frames only: in live mode `match`es index
+<a href=#577 id=577 data-nosnippet>577</a>                // into the engine's own touch list, so shrinking it
+<a href=#578 id=578 data-nosnippet>578</a>                // here would desync the two and panic in draw.
+<a href=#579 id=579 data-nosnippet>579</a>                // Grab evaluation runs on the unfiltered set - a card
+<a href=#580 id=580 data-nosnippet>580</a>                // tap's touch-down must bind the slot before
+<a href=#581 id=581 data-nosnippet>581</a>                // `filter_card_touches` drops it below.
+<a href=#582 id=582 data-nosnippet>582</a>                </span>s.sync_card_grabs(<span class="kw-2">&amp;</span>touches);
+<a href=#583 id=583 data-nosnippet>583</a>                <span class="kw">if </span>frame.is_none() {
+<a href=#584 id=584 data-nosnippet>584</a>                    s.filter_card_touches(<span class="kw-2">&amp;mut </span>touches);
+<a href=#585 id=585 data-nosnippet>585</a>                }
+<a href=#586 id=586 data-nosnippet>586</a>                <span class="comment">// Training mode: flag contact sets that already match a
+<a href=#587 id=587 data-nosnippet>587</a>                // registered profile - the card warns before a figure
+<a href=#588 id=588 data-nosnippet>588</a>                // gets trained twice. `frame.is_none()` is the non-live
+<a href=#589 id=589 data-nosnippet>589</a>                // branch; live frames report real matches instead.
+<a href=#590 id=590 data-nosnippet>590</a>                </span>s.training_match = <span class="kw">if </span>frame.is_none() {
+<a href=#591 id=591 data-nosnippet>591</a>                    engine
+<a href=#592 id=592 data-nosnippet>592</a>                        .find_matches_including_disabled((<span class="kw-2">&amp;</span>touches).into())
+<a href=#593 id=593 data-nosnippet>593</a>                        .first()
+<a href=#594 id=594 data-nosnippet>594</a>                        .map(|matched| matched.pattern_name.clone())
+<a href=#595 id=595 data-nosnippet>595</a>                } <span class="kw">else </span>{
+<a href=#596 id=596 data-nosnippet>596</a>                    <span class="prelude-val">None
+<a href=#597 id=597 data-nosnippet>597</a>                </span>};
+<a href=#598 id=598 data-nosnippet>598</a>                <span class="kw">let </span>count = touches.len();
+<a href=#599 id=599 data-nosnippet>599</a>                <span class="kw">let </span>matches = frame.map(|f| f.matches).unwrap_or_default();
+<a href=#600 id=600 data-nosnippet>600</a>
+<a href=#601 id=601 data-nosnippet>601</a>                <span class="comment">// Stability check (for training mode).
+<a href=#602 id=602 data-nosnippet>602</a>                </span><span class="kw">if </span>stable_count == <span class="prelude-val">Some</span>(count) &amp;&amp; count &gt;= <span class="number">3 </span>{
+<a href=#603 id=603 data-nosnippet>603</a>                    stable_frames += <span class="number">1</span>;
+<a href=#604 id=604 data-nosnippet>604</a>                } <span class="kw">else </span>{
+<a href=#605 id=605 data-nosnippet>605</a>                    stable_count = <span class="prelude-val">Some</span>(count);
+<a href=#606 id=606 data-nosnippet>606</a>                    stable_frames = <span class="number">0</span>;
+<a href=#607 id=607 data-nosnippet>607</a>                }
+<a href=#608 id=608 data-nosnippet>608</a>
+<a href=#609 id=609 data-nosnippet>609</a>                s.touches = touches;
+<a href=#610 id=610 data-nosnippet>610</a>                s.unfiltered_touches = touch_state.active_touches();
+<a href=#611 id=611 data-nosnippet>611</a>                s.tracked = engine.tracked().to_vec();
+<a href=#612 id=612 data-nosnippet>612</a>                s.matches = matches;
+<a href=#613 id=613 data-nosnippet>613</a>                s.stable_frames = stable_frames;
+<a href=#614 id=614 data-nosnippet>614</a>                s.stable = stable_frames &gt;= STABLE_THRESHOLD &amp;&amp; count &gt;= <span class="number">3</span>;
+<a href=#615 id=615 data-nosnippet>615</a>                s.refresh_hot_signature();
+<a href=#616 id=616 data-nosnippet>616</a>            }
+<a href=#617 id=617 data-nosnippet>617</a>        }
+<a href=#618 id=618 data-nosnippet>618</a>    }
+<a href=#619 id=619 data-nosnippet>619</a>}
 </code></pre></div></section></main></body></html>

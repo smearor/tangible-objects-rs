@@ -779,7 +779,7 @@
 <a href=#779 id=779 data-nosnippet>779</a>
 <a href=#780 id=780 data-nosnippet>780</a><span class="doccomment">/// A field's region resolved into screen-millimeter space - anchored
 <a href=#781 id=781 data-nosnippet>781</a>/// sets carry local/normalized regions relative to their window.
-<a href=#782 id=782 data-nosnippet>782</a></span><span class="kw">fn </span>field_screen_region(set: <span class="kw-2">&amp;</span>FieldSet, field: <span class="kw-2">&amp;</span>tangible_objects_model::Field) -&gt; Region {
+<a href=#782 id=782 data-nosnippet>782</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>field_screen_region(set: <span class="kw-2">&amp;</span>FieldSet, field: <span class="kw-2">&amp;</span>tangible_objects_model::Field) -&gt; Region {
 <a href=#783 id=783 data-nosnippet>783</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(anchor) = <span class="kw-2">&amp;</span>set.window <span class="kw">else </span>{
 <a href=#784 id=784 data-nosnippet>784</a>        <span class="kw">return </span>field.region;
 <a href=#785 id=785 data-nosnippet>785</a>    };
