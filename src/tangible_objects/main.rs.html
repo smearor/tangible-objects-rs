@@ -457,9 +457,9 @@
 <a href=#457 id=457 data-nosnippet>457</a>        <span class="string">"0.0.0.0:8090"</span>.to_string(),
 <a href=#458 id=458 data-nosnippet>458</a>    ];
 <a href=#459 id=459 data-nosnippet>459</a>    <span class="comment">// The filter proxy needs the physical device (input) and the
-<a href=#460 id=460 data-nosnippet>460</a>    // uinput clone - the groups the desktop user already holds
-<a href=#461 id=461 data-nosnippet>461</a>    // (docs/proxy/SETUP.md).
-<a href=#462 id=462 data-nosnippet>462</a>    </span>unit.supplementary_groups = <span class="macro">vec!</span>[<span class="string">"input"</span>.to_string(), <span class="string">"uinput"</span>.to_string()];
+<a href=#460 id=460 data-nosnippet>460</a>    // uinput clone - filtered to groups that exist locally, an
+<a href=#461 id=461 data-nosnippet>461</a>    // unresolvable group fails the service outright (216/GROUP).
+<a href=#462 id=462 data-nosnippet>462</a>    </span>unit.supplementary_groups = existing_groups(<span class="kw-2">&amp;</span>[<span class="string">"input"</span>, <span class="string">"uinput"</span>]);
 <a href=#463 id=463 data-nosnippet>463</a>    <span class="kw">match </span>action {
 <a href=#464 id=464 data-nosnippet>464</a>        ServiceAction::Install { now } =&gt; {
 <a href=#465 id=465 data-nosnippet>465</a>            <span class="kw">let </span>path = unit.install(now).into_diagnostic()<span class="question-mark">?</span>;
@@ -473,43 +473,64 @@
 <a href=#473 id=473 data-nosnippet>473</a>    <span class="prelude-val">Ok</span>(())
 <a href=#474 id=474 data-nosnippet>474</a>}
 <a href=#475 id=475 data-nosnippet>475</a>
-<a href=#476 id=476 data-nosnippet>476</a><span class="doccomment">/// Runs the GTK visualization (feature `gui`).
-<a href=#477 id=477 data-nosnippet>477</a></span><span class="attr">#[cfg(feature = <span class="string">"gui"</span>)]
-<a href=#478 id=478 data-nosnippet>478</a></span><span class="kw">fn </span>run_gui_mode(
-<a href=#479 id=479 data-nosnippet>479</a>    dev: <span class="kw-2">&amp;</span>str,
-<a href=#480 id=480 data-nosnippet>480</a>    profiles_dir: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>str&gt;,
-<a href=#481 id=481 data-nosnippet>481</a>    device_profiles: <span class="prelude-ty">Option</span>&lt;PathBuf&gt;,
-<a href=#482 id=482 data-nosnippet>482</a>    config: DetectionConfig,
-<a href=#483 id=483 data-nosnippet>483</a>    options: GuiOptions,
-<a href=#484 id=484 data-nosnippet>484</a>    interfaces: Interfaces,
-<a href=#485 id=485 data-nosnippet>485</a>) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
-<a href=#486 id=486 data-nosnippet>486</a>    <span class="comment">// The GTK main loop cannot poll a shutdown flag - the waiter thread
-<a href=#487 id=487 data-nosnippet>487</a>    // exits the process on SIGTERM/SIGINT after sending STOPPING=1.
-<a href=#488 id=488 data-nosnippet>488</a>    </span>smearor_commons_daemon::spawn_shutdown_exit();
-<a href=#489 id=489 data-nosnippet>489</a>    <span class="comment">// Daemon plumbing flows into the embedded GUI as injected hooks -
-<a href=#490 id=490 data-nosnippet>490</a>    // the gtk crate links engine/model/runtime, never the daemon. The
-<a href=#491 id=491 data-nosnippet>491</a>    // evdev thread's poll loop feeds the watchdog through the closure.
-<a href=#492 id=492 data-nosnippet>492</a>    </span><span class="kw">let </span><span class="kw-2">mut </span>watchdog = smearor_commons_daemon::sd_notify::PollWatchdog::new();
-<a href=#493 id=493 data-nosnippet>493</a>    <span class="kw">let </span>hooks = GuiHooks {
-<a href=#494 id=494 data-nosnippet>494</a>        spawn_interfaces: Box::new(<span class="kw">move </span>|handle| modes::spawn_interfaces(handle, <span class="kw-2">&amp;</span>interfaces)),
-<a href=#495 id=495 data-nosnippet>495</a>        drain_control_commands: modes::drain_control_commands,
-<a href=#496 id=496 data-nosnippet>496</a>        sync_stages: modes::sync_stages,
-<a href=#497 id=497 data-nosnippet>497</a>        feed_watchdog: Box::new(<span class="kw">move </span>|| {
-<a href=#498 id=498 data-nosnippet>498</a>            watchdog.feed();
-<a href=#499 id=499 data-nosnippet>499</a>        }),
-<a href=#500 id=500 data-nosnippet>500</a>        status_of_session: modes::status_of_session,
-<a href=#501 id=501 data-nosnippet>501</a>        effective_calibration: modes::effective_calibration,
-<a href=#502 id=502 data-nosnippet>502</a>        register_profile: modes::register_profile_hook,
-<a href=#503 id=503 data-nosnippet>503</a>    };
-<a href=#504 id=504 data-nosnippet>504</a>    run_gui(
-<a href=#505 id=505 data-nosnippet>505</a>        dev.to_string(),
-<a href=#506 id=506 data-nosnippet>506</a>        profiles_dir.map(str::to_string),
-<a href=#507 id=507 data-nosnippet>507</a>        modes::load_patterns(profiles_dir),
-<a href=#508 id=508 data-nosnippet>508</a>        device_profiles,
-<a href=#509 id=509 data-nosnippet>509</a>        config,
-<a href=#510 id=510 data-nosnippet>510</a>        options,
-<a href=#511 id=511 data-nosnippet>511</a>        hooks,
-<a href=#512 id=512 data-nosnippet>512</a>    );
-<a href=#513 id=513 data-nosnippet>513</a>    <span class="prelude-val">Ok</span>(())
-<a href=#514 id=514 data-nosnippet>514</a>}
+<a href=#476 id=476 data-nosnippet>476</a><span class="doccomment">/// Filters `candidates` down to groups that exist in `/etc/group` -
+<a href=#477 id=477 data-nosnippet>477</a>/// `SupplementaryGroups=` fails the whole service when a group is
+<a href=#478 id=478 data-nosnippet>478</a>/// unknown (systemd exit 216/GROUP), and `uinput` only exists where
+<a href=#479 id=479 data-nosnippet>479</a>/// the udev rule from book/proxy/setup.md was applied. An unreadable
+<a href=#480 id=480 data-nosnippet>480</a>/// `/etc/group` keeps the candidates: the system is already broken
+<a href=#481 id=481 data-nosnippet>481</a>/// and the 216 is then deserved.
+<a href=#482 id=482 data-nosnippet>482</a></span><span class="kw">fn </span>existing_groups(candidates: <span class="kw-2">&amp;</span>[<span class="kw-2">&amp;</span>str]) -&gt; Vec&lt;String&gt; {
+<a href=#483 id=483 data-nosnippet>483</a>    <span class="kw">let </span><span class="prelude-val">Ok</span>(group_db) = std::fs::read_to_string(<span class="string">"/etc/group"</span>) <span class="kw">else </span>{
+<a href=#484 id=484 data-nosnippet>484</a>        <span class="kw">return </span>candidates.iter().map(ToString::to_string).collect();
+<a href=#485 id=485 data-nosnippet>485</a>    };
+<a href=#486 id=486 data-nosnippet>486</a>    <span class="kw">let </span>known: std::collections::HashSet&lt;<span class="kw-2">&amp;</span>str&gt; = group_db
+<a href=#487 id=487 data-nosnippet>487</a>        .lines()
+<a href=#488 id=488 data-nosnippet>488</a>        .filter_map(|line| line.split(<span class="string">':'</span>).next())
+<a href=#489 id=489 data-nosnippet>489</a>        .collect();
+<a href=#490 id=490 data-nosnippet>490</a>    candidates
+<a href=#491 id=491 data-nosnippet>491</a>        .iter()
+<a href=#492 id=492 data-nosnippet>492</a>        .filter(|name| known.contains(<span class="kw-2">**</span>name))
+<a href=#493 id=493 data-nosnippet>493</a>        .map(ToString::to_string)
+<a href=#494 id=494 data-nosnippet>494</a>        .collect()
+<a href=#495 id=495 data-nosnippet>495</a>}
+<a href=#496 id=496 data-nosnippet>496</a>
+<a href=#497 id=497 data-nosnippet>497</a><span class="doccomment">/// Runs the GTK visualization (feature `gui`).
+<a href=#498 id=498 data-nosnippet>498</a></span><span class="attr">#[cfg(feature = <span class="string">"gui"</span>)]
+<a href=#499 id=499 data-nosnippet>499</a></span><span class="kw">fn </span>run_gui_mode(
+<a href=#500 id=500 data-nosnippet>500</a>    dev: <span class="kw-2">&amp;</span>str,
+<a href=#501 id=501 data-nosnippet>501</a>    profiles_dir: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>str&gt;,
+<a href=#502 id=502 data-nosnippet>502</a>    device_profiles: <span class="prelude-ty">Option</span>&lt;PathBuf&gt;,
+<a href=#503 id=503 data-nosnippet>503</a>    config: DetectionConfig,
+<a href=#504 id=504 data-nosnippet>504</a>    options: GuiOptions,
+<a href=#505 id=505 data-nosnippet>505</a>    interfaces: Interfaces,
+<a href=#506 id=506 data-nosnippet>506</a>) -&gt; <span class="prelude-ty">Result</span>&lt;()&gt; {
+<a href=#507 id=507 data-nosnippet>507</a>    <span class="comment">// The GTK main loop cannot poll a shutdown flag - the waiter thread
+<a href=#508 id=508 data-nosnippet>508</a>    // exits the process on SIGTERM/SIGINT after sending STOPPING=1.
+<a href=#509 id=509 data-nosnippet>509</a>    </span>smearor_commons_daemon::spawn_shutdown_exit();
+<a href=#510 id=510 data-nosnippet>510</a>    <span class="comment">// Daemon plumbing flows into the embedded GUI as injected hooks -
+<a href=#511 id=511 data-nosnippet>511</a>    // the gtk crate links engine/model/runtime, never the daemon. The
+<a href=#512 id=512 data-nosnippet>512</a>    // evdev thread's poll loop feeds the watchdog through the closure.
+<a href=#513 id=513 data-nosnippet>513</a>    </span><span class="kw">let </span><span class="kw-2">mut </span>watchdog = smearor_commons_daemon::sd_notify::PollWatchdog::new();
+<a href=#514 id=514 data-nosnippet>514</a>    <span class="kw">let </span>hooks = GuiHooks {
+<a href=#515 id=515 data-nosnippet>515</a>        spawn_interfaces: Box::new(<span class="kw">move </span>|handle| modes::spawn_interfaces(handle, <span class="kw-2">&amp;</span>interfaces)),
+<a href=#516 id=516 data-nosnippet>516</a>        drain_control_commands: modes::drain_control_commands,
+<a href=#517 id=517 data-nosnippet>517</a>        sync_stages: modes::sync_stages,
+<a href=#518 id=518 data-nosnippet>518</a>        feed_watchdog: Box::new(<span class="kw">move </span>|| {
+<a href=#519 id=519 data-nosnippet>519</a>            watchdog.feed();
+<a href=#520 id=520 data-nosnippet>520</a>        }),
+<a href=#521 id=521 data-nosnippet>521</a>        status_of_session: modes::status_of_session,
+<a href=#522 id=522 data-nosnippet>522</a>        effective_calibration: modes::effective_calibration,
+<a href=#523 id=523 data-nosnippet>523</a>        register_profile: modes::register_profile_hook,
+<a href=#524 id=524 data-nosnippet>524</a>    };
+<a href=#525 id=525 data-nosnippet>525</a>    run_gui(
+<a href=#526 id=526 data-nosnippet>526</a>        dev.to_string(),
+<a href=#527 id=527 data-nosnippet>527</a>        profiles_dir.map(str::to_string),
+<a href=#528 id=528 data-nosnippet>528</a>        modes::load_patterns(profiles_dir),
+<a href=#529 id=529 data-nosnippet>529</a>        device_profiles,
+<a href=#530 id=530 data-nosnippet>530</a>        config,
+<a href=#531 id=531 data-nosnippet>531</a>        options,
+<a href=#532 id=532 data-nosnippet>532</a>        hooks,
+<a href=#533 id=533 data-nosnippet>533</a>    );
+<a href=#534 id=534 data-nosnippet>534</a>    <span class="prelude-val">Ok</span>(())
+<a href=#535 id=535 data-nosnippet>535</a>}
 </code></pre></div></section></main></body></html>
