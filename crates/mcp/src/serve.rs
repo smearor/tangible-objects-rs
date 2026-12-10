@@ -31,13 +31,18 @@ pub async fn serve_http(handle: EngineHandle, addr: SocketAddr) -> io::Result<()
     // The default host allowlist is localhost-only - LAN deployments
     // must allow their own bound address (both `host` and `host:port`
     // forms, the check normalizes against the authority).
-    let allowed_hosts = [
+    let mut allowed_hosts = vec![
         "localhost".to_string(),
         "127.0.0.1".to_string(),
         "::1".to_string(),
         addr.ip().to_string(),
         addr.to_string(),
     ];
+    // A wildcard bind accepts every interface - clients dial the LAN
+    // address, so the `Host` check must list the local IPs too.
+    if addr.ip().is_unspecified() {
+        allowed_hosts.extend(local_interface_hosts(addr.port()));
+    }
     let service = StreamableHttpService::new(
         move || Ok(EngineMcp::new(handle.clone())),
         Arc::new(LocalSessionManager::default()),
@@ -47,6 +52,36 @@ pub async fn serve_http(handle: EngineHandle, addr: SocketAddr) -> io::Result<()
     let listener = tokio::net::TcpListener::bind(addr).await?;
     info!(%addr, "MCP endpoint listening");
     axum::serve(listener, app).await
+}
+
+/// Every non-loopback local interface address, each as bare IP and
+/// `IP:port` (bracketed for IPv6 authorities). Needed when the
+/// listener binds a wildcard address: the rmcp `Host` check compares
+/// against the authority clients dial - the LAN IP, not `0.0.0.0`.
+fn local_interface_hosts(port: u16) -> Vec<String> {
+    let mut hosts = Vec::new();
+    let Ok(ifaddrs) = nix::ifaddrs::getifaddrs() else {
+        return hosts;
+    };
+    for ifaddr in ifaddrs {
+        let Some(address) = ifaddr.address else {
+            continue;
+        };
+        if let Some(ipv4) = address.as_sockaddr_in() {
+            let ip = ipv4.ip();
+            if !ip.is_loopback() {
+                hosts.push(ip.to_string());
+                hosts.push(format!("{ip}:{port}"));
+            }
+        } else if let Some(ipv6) = address.as_sockaddr_in6() {
+            let ip = ipv6.ip();
+            if !ip.is_loopback() {
+                hosts.push(ip.to_string());
+                hosts.push(format!("[{ip}]:{port}"));
+            }
+        }
+    }
+    hosts
 }
 
 /// Spawns the MCP HTTP endpoint on a dedicated thread with its own tokio

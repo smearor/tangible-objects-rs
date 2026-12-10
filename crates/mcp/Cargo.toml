@@ -11,6 +11,7 @@ description = "MCP server exposing tangible detection state as tools and resourc
 
 [dependencies]
 axum.workspace = true
+nix = { version = "0.32", features = ["net"] }
 rmcp.workspace = true
 schemars.workspace = true
 serde.workspace = true
