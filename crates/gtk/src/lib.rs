@@ -359,10 +359,12 @@ pub fn run_gui(
             );
         }
 
-        // Main-menu card: always-open root listing every other card -
-        // the only card that cannot be closed (`closable: false`).
-        // Folded, it collapses to a round burger-menu FAB.
-        let (menu_body, menu_fab) = menu_card::create_menu_card(&board);
+        // Main-menu card: always-open root listing every other card.
+        // Its chrome X is the window close - the card vetoes its own
+        // `Hide` back to visible and forwards `SetGuiVisible(false)`
+        // (see `menu_card`). Folded, it collapses to a round
+        // burger-menu FAB.
+        let (menu_body, menu_fab) = menu_card::create_menu_card(&board, &state_app);
         let _ = board.add_card_with_id(
             menu_card::MENU_CARD_ID,
             &menu_body,
@@ -384,8 +386,10 @@ pub fn run_gui(
                 animation_speed_ms: 800,
                 resizable: true,
                 rotate_grip: true,
+                closable: true,
+                close_action: CardCloseAction::Hide,
                 chrome_style: ChromeStyle::Adwaita,
-                chrome: Some(card_chrome(false)),
+                chrome: Some(card_chrome(true)),
                 ..Default::default()
             },
         );

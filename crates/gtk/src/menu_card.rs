@@ -5,6 +5,8 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::Mutex;
 
 use floating_board::BoardError;
 use floating_board::CardId;
@@ -20,10 +22,13 @@ use gtk4::ToggleButton;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 use smearor_commons_layout::LayoutError;
+use tangible_objects_runtime::ControlCommand;
 use tracing::warn;
 
 use crate::card_layout::arrange_strategy;
 use crate::language_loader;
+use crate::shared_state::SharedState;
+use crate::shared_state::send_command;
 
 /// The menu card's own id - it is skipped in its toggle list so it can
 /// never close itself.
@@ -58,7 +63,14 @@ const MENU_GROUPS: &[(&str, &[&str])] = &[
 /// is display-only - the card's `unfold_on_click` unfolds it on tap
 /// and `WholeCardFolded` drags it (a real `Button` would claim the
 /// press and break both).
-pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
+///
+/// The menu card itself is unclosable in board terms - its chrome X
+/// is wired as the window close instead (see the
+/// `card-visibility-changed` veto below).
+pub(crate) fn create_menu_card(
+    board: &FloatingBoard,
+    state: &Arc<Mutex<SharedState>>,
+) -> (GtkBox, GtkBox) {
     let outer = GtkBox::new(Orientation::Vertical, 6);
     let body = GtkBox::new(Orientation::Vertical, 4);
     let toggles: Rc<RefCell<Vec<(CardId, ToggleButton)>>> = Rc::new(RefCell::new(Vec::new()));
@@ -157,6 +169,27 @@ pub(crate) fn create_menu_card(board: &FloatingBoard) -> (GtkBox, GtkBox) {
             {
                 button.set_active(visible);
             }
+        }
+        None
+    });
+
+    // The menu card's chrome X is the window close: floating-board
+    // only knows card-level `Hide`, so a menu-card hide is vetoed back
+    // to visible and forwarded as `SetGuiVisible(false)` through the
+    // runtime's command channel - the daemon (device loop, proxy,
+    // interfaces) keeps running and any interface can re-show the
+    // window. Routing through the command keeps the interface-visible
+    // `guiVisible` state truthful; a direct `window.set_visible(false)`
+    // would be undone by the next runtime->state sync tick.
+    let board_menu = board.clone();
+    let state_menu = state.clone();
+    board.connect_local("card-visibility-changed", false, move |args| {
+        if let Ok(card) = args[1].get::<floating_board::Card>()
+            && card.id() == CardId::new(MENU_CARD_ID)
+            && !board_menu.is_card_visible(&card.id()).unwrap_or(true)
+        {
+            let _ = board_menu.set_card_visible(&card.id(), true);
+            send_command(&state_menu, ControlCommand::SetGuiVisible(false));
         }
         None
     });
