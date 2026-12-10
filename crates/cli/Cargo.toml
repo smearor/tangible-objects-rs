@@ -19,3 +19,15 @@ tabled.workspace = true
 tangible-objects-client.workspace = true
 tangible-objects-model.workspace = true
 tokio.workspace = true
+
+[package.metadata.deb]
+name = "tangible-objects-cli"
+section = "utils"
+priority = "optional"
+depends = "$auto"
+extended-description = """\
+ Command-line client for the tangible objects daemon: the full
+ GraphQL surface as subcommands - queries, filter and completion
+ control, seats, spells, recordings and the embedded GUI window.
+ Usable on the daemon host or remotely against any endpoint
+ (--endpoint, TANGIBLE_ENDPOINT or client.toml)."""

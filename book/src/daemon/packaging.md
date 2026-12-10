@@ -104,6 +104,21 @@ curl -s http://127.0.0.1:8080/graphql \
 # MCP tool / D-Bus SetGuiVisible do the same.
 ```
 
+## The CLI package
+
+`tangible-objects-cli` builds the same way — no unit, no maintainer
+scripts, just the binary:
+
+```bash
+cargo deb -p tangible-objects-cli
+# installs /usr/bin/tangible-objects-cli
+```
+
+Ship it on machines that only drive a remote daemon (no
+`tangible-objectsd` needed there): `--endpoint`, `TANGIBLE_ENDPOINT`
+or `client.toml` pick the GraphQL URL
+([CLI](../clients/cli.md)).
+
 ## Development install (no package)
 
 `tangible-objects service install [--now]` writes the same unit shape
