@@ -31,6 +31,7 @@
   - [Modes](./daemon/modes.md)
   - [Devices](./daemon/devices.md)
   - [Runtime Store](./daemon/store.md)
+  - [Packaging](./daemon/packaging.md)
 - [Filter Proxy](./proxy.md)
   - [Pipeline](./proxy/pipeline.md)
   - [Suppression](./proxy/suppression.md)
