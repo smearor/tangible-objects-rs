@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CONFIG_FILE_NAME"],"fn":["parse_flag"],"struct":["DaemonConfig"]};
