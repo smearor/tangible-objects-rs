@@ -34,9 +34,11 @@ sudo dpkg -i target/debian/tangible-objectsd_*.deb
 
 `postinst` runs `systemctl --global enable tangible-objectsd.service`
 — the unit is enabled for every user via their
-`graphical-session.target.wants` — and `postrm` removes the global
-enablement again. Sessions already running at install time pick the
-daemon up at next login, or immediately via:
+`graphical-session.target.wants` — and `deb-systemd-invoke --user
+daemon-reload` so running user managers pick up the unit text (dpkg
+does not reload user managers on its own). `postrm` removes the
+global enablement and reloads again. Sessions already running at
+install time pick the daemon up at next login, or immediately via:
 
 ```bash
 systemctl --user start tangible-objectsd

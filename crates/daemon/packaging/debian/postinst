@@ -7,6 +7,10 @@ set -e
 # (or via `systemctl --user start tangible-objectsd`).
 if [ "$1" = "configure" ]; then
     systemctl --global enable tangible-objectsd.service >/dev/null 2>&1 || true
+    # Running user managers keep the previously loaded unit text
+    # until reloaded - dpkg does not reload them for user units.
+    # `deb-systemd-invoke --user` reaches every live manager.
+    deb-systemd-invoke --user daemon-reload >/dev/null 2>&1 || true
 fi
 
 #DEBHELPER#
