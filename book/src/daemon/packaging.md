@@ -32,9 +32,13 @@ sudo dpkg -i target/debian/tangible-objectsd_*.deb
 | `/usr/lib/systemd/user/tangible-objectsd.service` | the user unit |
 | `/usr/lib/systemd/user-preset/50-tangible-objectsd.preset` | `enable` preset |
 
-`postinst` runs `systemctl --global enable tangible-objectsd.service`
-— the unit is enabled for every user via their
-`graphical-session.target.wants` — and `postrm` removes the global
+`postinst` first makes the unit's `SupplementaryGroups=` resolvable —
+it creates the `input`/`uinput` groups when missing (an unknown group
+fails the service outright with exit `216/GROUP`; `uinput` only
+exists where the [Proxy Setup](../proxy/setup.md) udev rule was
+applied) — then runs `systemctl --global enable
+tangible-objectsd.service`, enabling the unit for every user via
+their `graphical-session.target.wants`. `postrm` removes the global
 enablement again. Sessions already running at install time pick the
 daemon up at next login, or immediately via:
 

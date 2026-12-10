@@ -457,9 +457,9 @@ fn run_service_action(action: ServiceAction) -> Result<()> {
         "0.0.0.0:8090".to_string(),
     ];
     // The filter proxy needs the physical device (input) and the
-    // uinput clone - the groups the desktop user already holds
-    // (docs/proxy/SETUP.md).
-    unit.supplementary_groups = vec!["input".to_string(), "uinput".to_string()];
+    // uinput clone - filtered to groups that exist locally, an
+    // unresolvable group fails the service outright (216/GROUP).
+    unit.supplementary_groups = existing_groups(&["input", "uinput"]);
     match action {
         ServiceAction::Install { now } => {
             let path = unit.install(now).into_diagnostic()?;
@@ -471,6 +471,27 @@ fn run_service_action(action: ServiceAction) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Filters `candidates` down to groups that exist in `/etc/group` -
+/// `SupplementaryGroups=` fails the whole service when a group is
+/// unknown (systemd exit 216/GROUP), and `uinput` only exists where
+/// the udev rule from book/proxy/setup.md was applied. An unreadable
+/// `/etc/group` keeps the candidates: the system is already broken
+/// and the 216 is then deserved.
+fn existing_groups(candidates: &[&str]) -> Vec<String> {
+    let Ok(group_db) = std::fs::read_to_string("/etc/group") else {
+        return candidates.iter().map(ToString::to_string).collect();
+    };
+    let known: std::collections::HashSet<&str> = group_db
+        .lines()
+        .filter_map(|line| line.split(':').next())
+        .collect();
+    candidates
+        .iter()
+        .filter(|name| known.contains(**name))
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// Runs the GTK visualization (feature `gui`).
