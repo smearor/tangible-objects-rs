@@ -5,6 +5,7 @@ mod analyze;
 mod completion;
 mod field_sets;
 mod filter;
+mod gui;
 mod hands;
 mod message;
 mod metrics;
@@ -23,6 +24,8 @@ pub use completion::CompletionArgs;
 pub use field_sets::FieldSetsArgs;
 pub use field_sets::FieldSetsCommand;
 pub use filter::FilterArgs;
+pub use gui::GuiArgs;
+pub use gui::GuiCommand;
 pub use hands::HandsArgs;
 pub use hands::HandsCommand;
 pub use message::MessageArgs;
@@ -83,6 +86,8 @@ pub enum Command {
     Filter(FilterArgs),
     /// Completion configuration.
     Completion(CompletionArgs),
+    /// Daemon-embedded GUI window control.
+    Gui(GuiArgs),
     /// Recording session control.
     Record(RecordArgs),
     /// Offline analysis queries.

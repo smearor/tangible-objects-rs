@@ -7,6 +7,7 @@ mod completion;
 mod devices;
 mod field_sets;
 mod filter;
+mod gui;
 mod hands;
 mod message;
 mod metrics;
@@ -41,6 +42,7 @@ pub async fn run(client: &GraphQLClient, cli: &Cli) -> Result<(), ClientError> {
         Command::Hands(args) => hands::hands(client, cli, args).await?,
         Command::Filter(args) => filter::filter(client, args).await?,
         Command::Completion(args) => completion::completion(client, cli, args).await?,
+        Command::Gui(args) => gui::gui(client, args).await?,
         Command::Record(args) => record::record(client, cli, args).await?,
         Command::Analyze(args) => analyze::analyze(client, args).await?,
         Command::Watch(args) => watch::watch(client, cli, args).await?,

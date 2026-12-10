@@ -35,6 +35,7 @@ of the line format.
 | `seats claim` / `add` / `update` / `remove` / `release` | seat session mutations | tabletop roster |
 | `stages register <name>` / `unregister <name>` | `registerStage` / `unregisterStage` | pipeline scopes |
 | `filter <mode> [--stability n] [--stage s]` | `setFilterMode` | `on` `off` `immediate` `gated` `guarded` `tangibles-only` |
+| `gui show` / `gui hide` | `setGuiVisible` | show/hide the embedded window — daemon keeps running |
 | `completion [--mode m] [--radius f] [--max-missing n] [--persist b]` | `completion` / `setCompletion` | read or patch the config |
 | `record status` / `start <path>` / `stop` / `label` | `recordingStatus` / `startRecording` / `stopRecording` / `setRecordLabel` | session control — `<path>` is on the **daemon** host |
 | `analyze recording <path>` / `similarity` / `artifact <path>` | `analyzeRecording` / `analyzeSimilarity` / `recordingArtifact` | offline reports |
