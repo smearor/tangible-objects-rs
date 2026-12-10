@@ -1,0 +1,164 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/engine/src/proxy/filter_proxy.rs`."><title>filter_proxy.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="tangible_objects_engine" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1><div class="sub-heading">tangible_objects_engine/proxy/</div>filter_proxy.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Grabbed source device + suppression pipeline + uinput clone.
+<a href=#2 id=2 data-nosnippet>2</a>
+<a href=#3 id=3 data-nosnippet>3</a></span><span class="kw">use </span>std::collections::HashSet;
+<a href=#4 id=4 data-nosnippet>4</a>
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>evdev::InputEvent;
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>smearor_commons_geometry::Millimeters;
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>tangible_objects_model::CompletionMode;
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>tangible_objects_model::FieldSet;
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>tangible_objects_model::FilterMode;
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span>tangible_objects_model::FrameCount;
+<a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span>tangible_objects_model::RawEvent;
+<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span>tangible_objects_model::Region;
+<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span>tangible_objects_model::StageName;
+<a href=#14 id=14 data-nosnippet>14</a>
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span><span class="kw">super</span>::LegacyMode;
+<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span><span class="kw">super</span>::Pipeline;
+<a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span><span class="kw">super</span>::ScopeChanges;
+<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span><span class="kw">super</span>::VirtualTouchscreen;
+<a href=#19 id=19 data-nosnippet>19</a><span class="kw">use </span><span class="kw">super</span>::stage_frame::ScopedMatches;
+<a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span><span class="kw">crate</span>::Engine;
+<a href=#21 id=21 data-nosnippet>21</a><span class="kw">use </span><span class="kw">crate</span>::EngineError;
+<a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span><span class="kw">crate</span>::EngineFrame;
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span><span class="kw">crate</span>::TouchDevice;
+<a href=#24 id=24 data-nosnippet>24</a>
+<a href=#25 id=25 data-nosnippet>25</a><span class="doccomment">/// The grabbed device → pipeline → uinput clone suppression surface
+<a href=#26 id=26 data-nosnippet>26</a>/// (FILTER_PROXY_VIRTUAL.md), shared by `--filter` and `--gui --filter`.
+<a href=#27 id=27 data-nosnippet>27</a>///
+<a href=#28 id=28 data-nosnippet>28</a>/// [`Self::create`] mirrors the source device's capabilities onto a
+<a href=#29 id=29 data-nosnippet>29</a>/// uinput clone and grabs the source exclusively (`EVIOCGRAB`) - from
+<a href=#30 id=30 data-nosnippet>30</a>/// that point the operating system receives only what
+<a href=#31 id=31 data-nosnippet>31</a>/// [`Self::finish_frame`] emits. The caller keeps ownership of the
+<a href=#32 id=32 data-nosnippet>32</a>/// [`TouchDevice`], pushes every raw event through [`Self::push`] and
+<a href=#33 id=33 data-nosnippet>33</a>/// closes each completed [`EngineFrame`] with [`Self::finish_frame`].
+<a href=#34 id=34 data-nosnippet>34</a></span><span class="kw">pub struct </span>FilterProxy {
+<a href=#35 id=35 data-nosnippet>35</a>    <span class="doccomment">/// Ordered suppression stages plus the shared emit boundary.
+<a href=#36 id=36 data-nosnippet>36</a>    </span>pipeline: Pipeline,
+<a href=#37 id=37 data-nosnippet>37</a>    <span class="doccomment">/// The uinput clone the filtered stream is emitted on.
+<a href=#38 id=38 data-nosnippet>38</a>    </span>virtual_device: VirtualTouchscreen,
+<a href=#39 id=39 data-nosnippet>39</a>}
+<a href=#40 id=40 data-nosnippet>40</a>
+<a href=#41 id=41 data-nosnippet>41</a><span class="kw">impl </span>FilterProxy {
+<a href=#42 id=42 data-nosnippet>42</a>    <span class="doccomment">/// Creates the clone from `device`'s capabilities and grabs the
+<a href=#43 id=43 data-nosnippet>43</a>    /// source device exclusively (`EVIOCGRAB`).
+<a href=#44 id=44 data-nosnippet>44</a>    </span><span class="kw">pub fn </span>create(device: <span class="kw-2">&amp;mut </span>TouchDevice) -&gt; <span class="prelude-ty">Result</span>&lt;<span class="self">Self</span>, EngineError&gt; {
+<a href=#45 id=45 data-nosnippet>45</a>        <span class="kw">let </span>virtual_device = VirtualTouchscreen::create(device.inner())<span class="question-mark">?</span>;
+<a href=#46 id=46 data-nosnippet>46</a>        device.grab()<span class="question-mark">?</span>;
+<a href=#47 id=47 data-nosnippet>47</a>        <span class="prelude-val">Ok</span>(<span class="self">Self </span>{
+<a href=#48 id=48 data-nosnippet>48</a>            pipeline: Pipeline::new(),
+<a href=#49 id=49 data-nosnippet>49</a>            virtual_device,
+<a href=#50 id=50 data-nosnippet>50</a>        })
+<a href=#51 id=51 data-nosnippet>51</a>    }
+<a href=#52 id=52 data-nosnippet>52</a>
+<a href=#53 id=53 data-nosnippet>53</a>    <span class="doccomment">/// Buffers one source event for the current frame.
+<a href=#54 id=54 data-nosnippet>54</a>    </span><span class="kw">pub fn </span>push(<span class="kw-2">&amp;mut </span><span class="self">self</span>, event: RawEvent) {
+<a href=#55 id=55 data-nosnippet>55</a>        <span class="self">self</span>.pipeline.push(event);
+<a href=#56 id=56 data-nosnippet>56</a>    }
+<a href=#57 id=57 data-nosnippet>57</a>
+<a href=#58 id=58 data-nosnippet>58</a>    <span class="doccomment">/// Appends an edge stage: contacts within `margin` of the `surface`
+<a href=#59 id=59 data-nosnippet>59</a>    /// bounds are suppressed - ghost contacts some panels emit at the
+<a href=#60 id=60 data-nosnippet>60</a>    /// axis bounds.
+<a href=#61 id=61 data-nosnippet>61</a>    </span><span class="kw">pub fn </span>push_edge_stage(<span class="kw-2">&amp;mut </span><span class="self">self</span>, margin: Millimeters, surface: Region) {
+<a href=#62 id=62 data-nosnippet>62</a>        <span class="self">self</span>.pipeline.push_edge_stage(margin, surface);
+<a href=#63 id=63 data-nosnippet>63</a>    }
+<a href=#64 id=64 data-nosnippet>64</a>
+<a href=#65 id=65 data-nosnippet>65</a>    <span class="doccomment">/// Appends a zone stage: any contact inside one of `zones` is
+<a href=#66 id=66 data-nosnippet>66</a>    /// suppressed - play-area masking.
+<a href=#67 id=67 data-nosnippet>67</a>    </span><span class="kw">pub fn </span>push_zone_stage(<span class="kw-2">&amp;mut </span><span class="self">self</span>, zones: Vec&lt;Region&gt;) {
+<a href=#68 id=68 data-nosnippet>68</a>        <span class="self">self</span>.pipeline.push_zone_stage(zones);
+<a href=#69 id=69 data-nosnippet>69</a>    }
+<a href=#70 id=70 data-nosnippet>70</a>
+<a href=#71 id=71 data-nosnippet>71</a>    <span class="doccomment">/// Syncs the field stage's sets - `suppress`-enabled field sets
+<a href=#72 id=72 data-nosnippet>72</a>    /// suppress their contacts via the stage.
+<a href=#73 id=73 data-nosnippet>73</a>    </span><span class="kw">pub fn </span>set_field_sets(<span class="kw-2">&amp;mut </span><span class="self">self</span>, sets: Vec&lt;FieldSet&gt;) {
+<a href=#74 id=74 data-nosnippet>74</a>        <span class="self">self</span>.pipeline.set_field_sets(sets);
+<a href=#75 id=75 data-nosnippet>75</a>    }
+<a href=#76 id=76 data-nosnippet>76</a>
+<a href=#77 id=77 data-nosnippet>77</a>    <span class="doccomment">/// Claims or creates a tangible stage for `scope` (`RegisterStage`
+<a href=#78 id=78 data-nosnippet>78</a>    /// control command). Returns `true` when a stage was newly created.
+<a href=#79 id=79 data-nosnippet>79</a>    </span><span class="kw">pub fn </span>register_stage(<span class="kw-2">&amp;mut </span><span class="self">self</span>, scope: StageName) -&gt; bool {
+<a href=#80 id=80 data-nosnippet>80</a>        <span class="self">self</span>.pipeline.register_stage(scope)
+<a href=#81 id=81 data-nosnippet>81</a>    }
+<a href=#82 id=82 data-nosnippet>82</a>
+<a href=#83 id=83 data-nosnippet>83</a>    <span class="doccomment">/// Removes the tangible stage for `scope` (`UnregisterStage`).
+<a href=#84 id=84 data-nosnippet>84</a>    /// Returns `true` when a stage was removed.
+<a href=#85 id=85 data-nosnippet>85</a>    </span><span class="kw">pub fn </span>unregister_stage(<span class="kw-2">&amp;mut </span><span class="self">self</span>, scope: <span class="kw-2">&amp;</span>StageName) -&gt; bool {
+<a href=#86 id=86 data-nosnippet>86</a>        <span class="self">self</span>.pipeline.unregister_stage(scope)
+<a href=#87 id=87 data-nosnippet>87</a>    }
+<a href=#88 id=88 data-nosnippet>88</a>
+<a href=#89 id=89 data-nosnippet>89</a>    <span class="doccomment">/// Syncs the tangible stages with the pattern scopes currently
+<a href=#90 id=90 data-nosnippet>90</a>    /// registered on the engine. Returns the applied changes - the
+<a href=#91 id=91 data-nosnippet>91</a>    /// caller reports them as lifecycle events.
+<a href=#92 id=92 data-nosnippet>92</a>    </span><span class="kw">pub fn </span>sync_scopes(<span class="kw-2">&amp;mut </span><span class="self">self</span>, scopes: <span class="kw-2">&amp;</span>HashSet&lt;StageName&gt;) -&gt; ScopeChanges {
+<a href=#93 id=93 data-nosnippet>93</a>        <span class="self">self</span>.pipeline.sync_scopes(scopes)
+<a href=#94 id=94 data-nosnippet>94</a>    }
+<a href=#95 id=95 data-nosnippet>95</a>
+<a href=#96 id=96 data-nosnippet>96</a>    <span class="doccomment">/// Switches the legacy single-touch event policy (`BTN_TOUCH`,
+<a href=#97 id=97 data-nosnippet>97</a>    /// `ABS_X`, `ABS_Y`).
+<a href=#98 id=98 data-nosnippet>98</a>    </span><span class="kw">pub fn </span>set_legacy_mode(<span class="kw-2">&amp;mut </span><span class="self">self</span>, legacy: LegacyMode) {
+<a href=#99 id=99 data-nosnippet>99</a>        <span class="self">self</span>.pipeline.set_legacy_mode(legacy);
+<a href=#100 id=100 data-nosnippet>100</a>    }
+<a href=#101 id=101 data-nosnippet>101</a>
+<a href=#102 id=102 data-nosnippet>102</a>    <span class="doccomment">/// Switches the suppression policy (`SetFilterMode` control
+<a href=#103 id=103 data-nosnippet>103</a>    /// command): `scope` `Some` applies it to the matching stage only,
+<a href=#104 id=104 data-nosnippet>104</a>    /// `None` broadcasts to all tangible stages. `stability` replaces
+<a href=#105 id=105 data-nosnippet>105</a>    /// the gate when `Some`.
+<a href=#106 id=106 data-nosnippet>106</a>    </span><span class="kw">pub fn </span>set_mode(
+<a href=#107 id=107 data-nosnippet>107</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#108 id=108 data-nosnippet>108</a>        mode: FilterMode,
+<a href=#109 id=109 data-nosnippet>109</a>        stability: <span class="prelude-ty">Option</span>&lt;FrameCount&gt;,
+<a href=#110 id=110 data-nosnippet>110</a>        scope: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>StageName&gt;,
+<a href=#111 id=111 data-nosnippet>111</a>    ) {
+<a href=#112 id=112 data-nosnippet>112</a>        <span class="self">self</span>.pipeline.set_mode(mode, stability, scope);
+<a href=#113 id=113 data-nosnippet>113</a>    }
+<a href=#114 id=114 data-nosnippet>114</a>
+<a href=#115 id=115 data-nosnippet>115</a>    <span class="doccomment">/// Number of slots suppressed after the last [`Self::finish_frame`] -
+<a href=#116 id=116 data-nosnippet>116</a>    /// the union over all stages, including the stateless
+<a href=#117 id=117 data-nosnippet>117</a>    /// edge/zone/field stages.
+<a href=#118 id=118 data-nosnippet>118</a>    </span><span class="kw">pub fn </span>suppressed_count(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
+<a href=#119 id=119 data-nosnippet>119</a>        <span class="self">self</span>.pipeline.suppressed_slots().count()
+<a href=#120 id=120 data-nosnippet>120</a>    }
+<a href=#121 id=121 data-nosnippet>121</a>
+<a href=#122 id=122 data-nosnippet>122</a>    <span class="doccomment">/// Finishes the buffered frame: the frame's matches classify into
+<a href=#123 id=123 data-nosnippet>123</a>    /// per-scope suppression sets, consumed slots drop at the boundary
+<a href=#124 id=124 data-nosnippet>124</a>    /// and the merged stage decisions emit on the clone, ending in
+<a href=#125 id=125 data-nosnippet>125</a>    /// `SYN_REPORT`. Returns the emitted events - proxy recordings
+<a href=#126 id=126 data-nosnippet>126</a>    /// capture them as the output stream; [`Self::suppressed_count`]
+<a href=#127 id=127 data-nosnippet>127</a>    /// reports the merged stage decision afterwards.
+<a href=#128 id=128 data-nosnippet>128</a>    ///
+<a href=#129 id=129 data-nosnippet>129</a>    /// Only exact matches suppress - partial candidates carry a widened
+<a href=#130 id=130 data-nosnippet>130</a>    /// tolerance that would eat finger touches resembling a profile.
+<a href=#131 id=131 data-nosnippet>131</a>    /// Under `CompletionMode::Exact` a completed partial suppresses its
+<a href=#132 id=132 data-nosnippet>132</a>    /// matched *and* claimed slots. Spell gesture contacts are withheld
+<a href=#133 id=133 data-nosnippet>133</a>    /// like matched slots - a stroke in progress never reaches the
+<a href=#134 id=134 data-nosnippet>134</a>    /// virtual device (SPELLS.md's state-gated suppression).
+<a href=#135 id=135 data-nosnippet>135</a>    </span><span class="kw">pub fn </span>finish_frame(
+<a href=#136 id=136 data-nosnippet>136</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#137 id=137 data-nosnippet>137</a>        engine: <span class="kw-2">&amp;</span>Engine,
+<a href=#138 id=138 data-nosnippet>138</a>        frame: <span class="kw-2">&amp;</span>EngineFrame,
+<a href=#139 id=139 data-nosnippet>139</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Vec&lt;InputEvent&gt;, EngineError&gt; {
+<a href=#140 id=140 data-nosnippet>140</a>        <span class="kw">let </span>completion_exact = engine.completion().mode == CompletionMode::Exact;
+<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">let </span><span class="kw-2">mut </span>scoped = ScopedMatches::default();
+<a href=#142 id=142 data-nosnippet>142</a>        <span class="kw">for </span>matched <span class="kw">in </span><span class="kw-2">&amp;</span>frame.matches {
+<a href=#143 id=143 data-nosnippet>143</a>            <span class="kw">if </span>!matched.is_partial() || (completion_exact &amp;&amp; !matched.claimed_indices.is_empty()) {
+<a href=#144 id=144 data-nosnippet>144</a>                <span class="kw">let </span>scope = engine
+<a href=#145 id=145 data-nosnippet>145</a>                    .pattern(matched.pattern_id)
+<a href=#146 id=146 data-nosnippet>146</a>                    .and_then(|pattern| pattern.stage.clone());
+<a href=#147 id=147 data-nosnippet>147</a>                scoped
+<a href=#148 id=148 data-nosnippet>148</a>                    .entry(scope)
+<a href=#149 id=149 data-nosnippet>149</a>                    .or_default()
+<a href=#150 id=150 data-nosnippet>150</a>                    .extend(matched.all_indices().map(|index| frame.touches[index].slot));
+<a href=#151 id=151 data-nosnippet>151</a>            }
+<a href=#152 id=152 data-nosnippet>152</a>        }
+<a href=#153 id=153 data-nosnippet>153</a>        scoped
+<a href=#154 id=154 data-nosnippet>154</a>            .entry(<span class="prelude-val">None</span>)
+<a href=#155 id=155 data-nosnippet>155</a>            .or_default()
+<a href=#156 id=156 data-nosnippet>156</a>            .extend(frame.gesture_slots.iter().copied());
+<a href=#157 id=157 data-nosnippet>157</a>        <span class="kw">let </span>out =
+<a href=#158 id=158 data-nosnippet>158</a>            <span class="self">self</span>.pipeline
+<a href=#159 id=159 data-nosnippet>159</a>                .finish_scoped(<span class="kw-2">&amp;</span>scoped, (<span class="kw-2">&amp;</span>frame.touches).into(), <span class="kw-2">&amp;</span>frame.consumed_slots);
+<a href=#160 id=160 data-nosnippet>160</a>        <span class="self">self</span>.virtual_device.emit(<span class="kw-2">&amp;</span>out)<span class="question-mark">?</span>;
+<a href=#161 id=161 data-nosnippet>161</a>        <span class="prelude-val">Ok</span>(out)
+<a href=#162 id=162 data-nosnippet>162</a>    }
+<a href=#163 id=163 data-nosnippet>163</a>}
+</code></pre></div></section></main></body></html>
