@@ -32,6 +32,32 @@ special cases:
   boundary, not replayed — a drawn stroke never becomes a tap
   ([Arming](../spells/arming.md)).
 
+## Field-set policies
+
+`FilterMode` is the *stage-level* dial; `FieldPolicy` is the
+*set-level* counterpart for field sets — what a declared region means
+for the contacts inside it:
+
+- **`suppress` (default)** — the classic behavior: fields with
+  `suppress = true` merge their contacts into the suppression set
+  immediately (positionally, not debounced); `suppress = false` makes
+  the set observe-only — occupancy events without hiding anything.
+- **`passthrough`** — the inverse declaration: contacts inside
+  passthrough fields bypass suppression *and* the guarded withholding,
+  flowing to the clone from frame 1. The stage only *marks* slots —
+  `EmitBoundary` skips the `held` state for them
+  ([Pipeline](pipeline.md)).
+
+An app reaching for `passthrough` is typically saying *"this surface
+region is an app window — don't guard its taps"*. Overlaps always
+resolve in favor of suppression: a dead zone, edge band or suppress
+field covering the same spot wins over a passthrough declaration —
+a ghost point is eaten even inside a passthrough region.
+
+Occupancy events (`FIELD_PLACED`/`LIFTED`/`COUNT_CHANGED`) fire for
+passthrough fields exactly like suppress fields — the tracker does
+not care about the policy.
+
 ## Legacy modes
 
 `--legacy <auto|always|never>` controls the pre-MT `BTN_TOUCH`/`ABS_X/Y`
