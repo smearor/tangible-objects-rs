@@ -176,6 +176,7 @@ mod tests {
             edge_filtered: ContactCount::default(),
             dead_zone_filtered: ContactCount::default(),
             field_suppressed: ContactCount::default(),
+            field_passthrough: ContactCount::default(),
             dead_zone_hits: Vec::new(),
             spell_matches: Vec::new(),
             gesture_slots: SlotSet::default(),

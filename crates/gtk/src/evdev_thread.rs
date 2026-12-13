@@ -42,7 +42,8 @@ use tracing::info;
 pub(crate) const STABLE_THRESHOLD: u32 = 10;
 
 /// Field-set card rows for `SharedState` - set name, registration
-/// owner, enabled flag and field count per registered set.
+/// owner, window anchor, policy, enabled flag, field count and
+/// live occupancy per registered set.
 fn field_set_rows(engine: &Engine) -> Vec<FieldSetRow> {
     engine
         .field_sets()
@@ -50,8 +51,13 @@ fn field_set_rows(engine: &Engine) -> Vec<FieldSetRow> {
         .map(|set| FieldSetRow {
             name: set.name.clone(),
             owner: engine.field_set_owner(&set.name).cloned(),
+            window: set.window,
+            policy: set.policy,
+            suppress: set.suppress,
             enabled: set.enabled,
             field_count: set.fields.len(),
+            occupied_count: engine.field_set_occupied_count(&set.name).as_u32() as usize,
+            pending_count: engine.field_set_pending_count(&set.name).as_u32() as usize,
         })
         .collect()
 }
@@ -315,6 +321,7 @@ pub fn evdev_thread(
                 s.fields_visible = runtime.fields_visible();
                 s.field_sets = engine.field_sets().to_vec();
                 s.field_set_rows = field_set_rows(&engine);
+                s.field_cells = engine.field_cell_stats();
                 s.spells = engine.spells().to_vec();
                 s.spell_rows = spell_rows(&engine);
                 s.spell_candidates = engine.live_spell_candidates();
@@ -385,7 +392,35 @@ pub fn evdev_thread(
                 {
                     error!(%error, "proxy emit failed on idle tick");
                 }
-                runtime.publish_events(frame.events);
+                runtime.publish_events(frame.events.clone());
+                // A tick frame resolves pending debounces - the last
+                // contact's lift confirming, a tracked removal, field
+                // occupancy clearing. Refresh the frame-derived slice
+                // so the cards see the resolved state instead of the
+                // last device frame's; `s.touches`/`s.metrics` stay
+                // untouched (the tick is not a device frame).
+                if let Ok(mut s) = state.lock() {
+                    s.tracked = engine.tracked().to_vec();
+                    s.matches = frame.matches;
+                    if let Some(matched) = frame.spell_matches.first() {
+                        s.last_spell = Some((matched.clone(), std::time::Instant::now()));
+                    }
+                    s.dead_zone_filtered = frame.dead_zone_filtered;
+                    s.field_suppressed = frame.field_suppressed;
+                    s.field_passthrough = frame.field_passthrough;
+                    s.gesture_slots = frame.gesture_slots;
+                    s.consumed_slots = frame.consumed_slots;
+                    s.field_cells = engine.field_cell_stats();
+                    s.trajectories = engine
+                        .gesture_trajectories()
+                        .values()
+                        .map(|traj| traj.points.clone())
+                        .collect();
+                    s.spell_diagnostics = engine.spell_diagnostics().cloned();
+                    s.field_set_rows = field_set_rows(&engine);
+                    s.occupied_fields = engine.occupied_field_count();
+                    s.refresh_hot_signature();
+                }
             }
             runtime.publish_snapshot(engine.touches(), engine.tracked());
             continue;
@@ -473,6 +508,7 @@ pub fn evdev_thread(
                     }
                     s.dead_zone_filtered = frame.dead_zone_filtered;
                     s.field_suppressed = frame.field_suppressed;
+                    s.field_passthrough = frame.field_passthrough;
                     s.gesture_slots = frame.gesture_slots.clone();
                     s.consumed_slots = frame.consumed_slots.clone();
                     s.edge_margin = engine.edge_margin();
@@ -480,6 +516,7 @@ pub fn evdev_thread(
                     s.fields_visible = runtime.fields_visible();
                     s.field_sets = engine.field_sets().to_vec();
                     s.field_set_rows = field_set_rows(&engine);
+                    s.field_cells = engine.field_cell_stats();
                     s.spells = engine.spells().to_vec();
                     s.spell_rows = spell_rows(&engine);
                     s.profiles = handle.profiles();

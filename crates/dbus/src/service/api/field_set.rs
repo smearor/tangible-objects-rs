@@ -46,14 +46,18 @@ pub(crate) async fn register_field_set(
     }
 }
 
-/// Removes a field set by name.
+/// Removes a field set by name - also deletes its `fields.d` store
+/// entry (remove means gone for good).
 pub(crate) async fn unregister_field_set(
     service: &EngineService,
     name: FieldSetName,
 ) -> fdo::Result<()> {
     service
         .handle
-        .send_command(ControlCommand::UnregisterFieldSet { name })
+        .send_command(ControlCommand::UnregisterFieldSet {
+            name,
+            unpersist: true,
+        })
         .await
         .map_err(|_| fdo::Error::Failed("device loop is not running".to_string()))
 }

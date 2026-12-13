@@ -27,7 +27,9 @@ use std::f64::consts::FRAC_PI_2;
 use std::f64::consts::PI;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Duration;
 use std::time::Instant;
+use tangible_objects_engine::FieldCellStats;
 use tangible_objects_model::Calibration;
 use tangible_objects_model::CircleShape;
 use tangible_objects_model::DisplayRotation;
@@ -56,6 +58,7 @@ use crate::language_loader;
 use crate::pattern_style::PatternStyle;
 use crate::scene_palette::FIGURE_ACCENTS;
 use crate::scene_palette::SceneColor;
+use crate::shared_state::FIELD_GLOW_MS;
 use crate::shared_state::SharedState;
 
 /// Per-figure accent color - stable hash over the pattern ID.
@@ -152,8 +155,25 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
     if s.edge_margin_visible {
         draw_edge_margin(cr, s.edge_margin, &cal, &to_screen);
     }
-    if s.fields_visible {
-        draw_fields(cr, &s.field_sets, &to_screen, &to_radius);
+    // Field sets draw on the dead-zone formula: the master switch
+    // or the row's Pos toggle opens them, an explicit Pos-off hides
+    // them even under the master.
+    let visible_field_sets: Vec<&FieldSet> = s
+        .field_sets
+        .iter()
+        .filter(|set| {
+            (s.fields_visible || s.field_set_wanted.contains(set.name.as_str()))
+                && !s.field_set_hidden.contains(set.name.as_str())
+        })
+        .collect();
+    if !visible_field_sets.is_empty() {
+        draw_fields(
+            cr,
+            &visible_field_sets,
+            &s.field_cells,
+            &to_screen,
+            &to_radius,
+        );
     }
     if s.grid_visible {
         draw_grid(cr, &cal, &to_screen);
@@ -743,6 +763,16 @@ fn draw_edge_margin(
     cr.set_dash(&[], 0.0);
 }
 
+/// Extra fill alpha at full glow - the working-field highlight on
+/// top of the resting 8% fill.
+const FIELD_GLOW_ALPHA: f64 = 0.30;
+/// Live contact count font size in a field's center block.
+const FIELD_COUNT_SIZE: f64 = 22.0;
+/// Cumulative stat line font size under the live count.
+const FIELD_STAT_SIZE: f64 = 9.0;
+/// Baseline gap between the live count and the stat line.
+const FIELD_STAT_GAP: f64 = 14.0;
+
 /// Field-set overlay: a dashed, semi-transparent shape per field -
 /// the occupancy cells the engine counts. `suppress`-policy sets draw
 /// in the field color; `passthrough` sets get a contrasting color so
@@ -750,7 +780,8 @@ fn draw_edge_margin(
 /// through" (FIELD_SET_PASSTHROUGH.md).
 fn draw_fields(
     cr: &cairo::Context,
-    sets: &[FieldSet],
+    sets: &[&FieldSet],
+    cells: &[FieldCellStats],
     to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
     to_radius: &impl Fn(Vec2<Millimeters>, Millimeters) -> Pixels,
 ) {
@@ -777,22 +808,114 @@ fn draw_fields(
                 bounding.x_min.as_f64(),
                 bounding.y_min.as_f64(),
             ));
+            // Live read plus afterglow: `pending` is undebounced so a
+            // tap lights the field immediately; after the lift the
+            // fill decays over FIELD_GLOW_MS.
+            let cell = cells
+                .iter()
+                .find(|cell| cell.set == set.name && cell.field == field.name);
+            let glow = cell.map_or(0.0, |cell| {
+                if !cell.pending.is_zero() {
+                    1.0
+                } else {
+                    cell.last_occupied.map_or(0.0, |at| {
+                        let elapsed = at.elapsed();
+                        let window = Duration::from_millis(FIELD_GLOW_MS);
+                        if elapsed >= window {
+                            0.0
+                        } else {
+                            1.0 - elapsed.as_secs_f64() / window.as_secs_f64()
+                        }
+                    })
+                }
+            });
 
             cr.new_path();
             trace_screen_shape(cr, &shape, to_screen, to_radius);
-            fill.color().apply_alpha(cr, alpha * 0.08);
+            fill.color()
+                .apply_alpha(cr, alpha * (0.08 + FIELD_GLOW_ALPHA * glow));
             let _ = cr.fill_preserve();
             cr.set_dash(&[6.0, 4.0], 0.0);
-            cr.set_line_width(1.5);
-            fill.color().apply_alpha(cr, alpha * 0.6);
+            cr.set_line_width(1.5 + glow);
+            fill.color().apply_alpha(cr, alpha * (0.6 + 0.4 * glow));
             let _ = cr.stroke();
             cr.set_dash(&[], 0.0);
 
             cr.set_font_size(11.0);
             label.color().apply_alpha(cr, alpha * 0.85);
             cr.move_to(tl.x + 4.0, tl.y + 14.0);
-            let _ = cr.show_text(field.name.as_str());
+            // Field names alone collide across sets (`field-1` in
+            // two sets is ambiguous) - prefix the set name.
+            let _ = cr.show_text(&format!("{}/{}", set.name.as_str(), field.name.as_str()));
+
+            if let Some(cell) = cell {
+                draw_field_stats(cr, set, cell, label, &bounding, to_screen);
+            }
         }
+    }
+}
+
+/// A field's live center block while it works: the undebounced
+/// contact count in large type, the cumulative handled-contact
+/// count plus its action label in small type underneath - split by
+/// what the set does with the contact (`suppress` counts withheld,
+/// `passthrough` counts direct, anything else counts forwarded).
+fn draw_field_stats(
+    cr: &cairo::Context,
+    set: &FieldSet,
+    cell: &FieldCellStats,
+    label: SceneColor,
+    bounding: &Region,
+    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+) {
+    let pending = cell.pending.as_u32();
+    let suppressed = i64::from(cell.suppressed_total.as_u32());
+    let forwarded = i64::from(cell.forwarded_total.as_u32());
+    let (total, stat) = if set.suppress {
+        (
+            cell.suppressed_total.as_u32(),
+            fl!(
+                language_loader(),
+                "field-stat-suppressed",
+                count = suppressed
+            ),
+        )
+    } else if set.is_passthrough() {
+        (
+            cell.forwarded_total.as_u32(),
+            fl!(language_loader(), "field-stat-direct", count = forwarded),
+        )
+    } else {
+        (
+            cell.forwarded_total.as_u32(),
+            fl!(language_loader(), "field-stat-forwarded", count = forwarded),
+        )
+    };
+    if pending == 0 && total == 0 {
+        return;
+    }
+    let center = to_screen(&Vec2::<Millimeters>::new(
+        (bounding.x_min.as_f64() + bounding.x_max.as_f64()) / 2.0,
+        (bounding.y_min.as_f64() + bounding.y_max.as_f64()) / 2.0,
+    ));
+    cr.select_font_face("sans", FontSlant::Normal, FontWeight::Bold);
+    cr.set_font_size(FIELD_COUNT_SIZE);
+    label.color().apply_alpha(cr, Alpha::OPAQUE);
+    let mut baseline = center.y + FIELD_COUNT_SIZE / 4.0;
+    if pending > 0 {
+        let text = pending.to_string();
+        if let Ok(extent) = cr.text_extents(&text) {
+            cr.move_to(center.x - extent.x_advance() / 2.0, baseline);
+            let _ = cr.show_text(&text);
+        }
+        baseline += FIELD_STAT_GAP;
+    }
+    cr.select_font_face("sans", FontSlant::Normal, FontWeight::Normal);
+    cr.set_font_size(FIELD_STAT_SIZE);
+    label.color().apply_alpha(cr, Alpha::new(0.6));
+    if let Ok(extent) = cr.text_extents(&stat) {
+        cr.move_to(center.x - extent.x_advance() / 2.0, baseline);
+        let _ = cr.show_text(&stat);
     }
 }
 

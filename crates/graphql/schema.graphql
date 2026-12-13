@@ -959,7 +959,8 @@ type MutationRoot {
 	"""
 	registerFieldSet(input: RegisterFieldSetInput!, owner: Owner, lifetime: Lifetime): RegisterFieldSetResult!
 	"""
-	Removes a field set by name.
+	Removes a field set by name - also deletes its `fields.d`
+	store entry (remove means gone for good).
 	"""
 	unregisterFieldSet(name: FieldSetName!): Boolean!
 	"""
@@ -1275,6 +1276,14 @@ type QueryRoot {
 	User-facing message currently shown by the GUI.
 	"""
 	message: String
+	"""
+	Quarter-turn the surface's presentation is rendered under
+	(`setDisplayRotation` / `--display-rotation`). Field sets are
+	registered in panel-native millimeters, so an app sizing them
+	from display coordinates needs this rotation for the
+	conversion. `DEG_0` on headless daemons until set.
+	"""
+	displayRotation: DisplayRotation!
 	"""
 	All registered occupancy field sets with their cells - the
 	"what can be occupied" counterpart of `touchPoints`/`tangibles`.

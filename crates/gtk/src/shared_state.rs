@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
 
+use tangible_objects_engine::FieldCellStats;
 use tangible_objects_engine::LegacyMode;
 use tangible_objects_model::CompletionConfig;
 use tangible_objects_runtime::ControlCommand;
@@ -153,6 +154,10 @@ pub struct SharedState {
     /// Contacts withheld by `suppress`-enabled field sets on the
     /// last frame.
     pub field_suppressed: ContactCount,
+    /// Contacts inside fields of `passthrough`-policy sets on the
+    /// last frame - they reach the OS unfiltered; the Sankey's
+    /// "field direct" flow counts them.
+    pub field_passthrough: ContactCount,
     /// Slots gesture detection holds open on the last frame.
     pub gesture_slots: SlotSet,
     /// Slots gesture detection consumed on the last frame.
@@ -177,6 +182,20 @@ pub struct SharedState {
     /// Display rows of the registered field sets (name, owner,
     /// enabled, field count) - the field-sets card's data.
     pub field_set_rows: Vec<FieldSetRow>,
+    /// Per-field live counters - instantaneous occupancy, cumulative
+    /// handled-contact totals and last-activity timestamps; the
+    /// overlay's highlight/afterglow and center counters read this.
+    pub field_cells: Vec<FieldCellStats>,
+    /// Field sets the card's per-row Pos toggle force-opened - the
+    /// `wanted` side of the dead-zone ring's visibility formula:
+    /// a set's fields draw when
+    /// `(fields_visible || wanted) && !hidden`.
+    pub field_set_wanted: HashSet<String>,
+    /// Field sets the card's per-row Pos toggle explicitly closed -
+    /// wins over both the `fields_visible` master and
+    /// `field_set_wanted`. Both sets survive master cycles, so the
+    /// visualization switch restores exactly the previous state.
+    pub field_set_hidden: HashSet<String>,
     /// Registered spells - the gesture templates.
     pub spells: Vec<Spell>,
     /// Display rows of the registered spells (name, owner, enabled,
@@ -294,6 +313,15 @@ const ROTATION_PER_HYSTERESIS_MM: f64 = 0.035;
 /// signature adopts it (~100 ms at a streaming 50 fps surface).
 const ZONE_HIT_STABILITY: u8 = 5;
 
+/// Field-overlay afterglow length in ms - a lifted field keeps a
+/// decaying highlight for this long so short taps stay visible.
+/// `draw` fades the fill over the same window.
+pub(crate) const FIELD_GLOW_MS: u64 = 400;
+
+/// Elapsed-time bucket for the afterglow signature input (ms) -
+/// one repaint per step while the glow decays.
+const GLOW_BUCKET_MS: u128 = 50;
+
 /// Debounce state of one zone's hit set: the emitted set plus the
 /// last seen set and how many refreshes it has already held - a
 /// flapping A↔B contact keeps changing `last_seen`, so its streak
@@ -393,6 +421,7 @@ impl SharedState {
             spell_training_progress: None,
             dead_zone_filtered: ContactCount::default(),
             field_suppressed: ContactCount::default(),
+            field_passthrough: ContactCount::default(),
             gesture_slots: SlotSet::default(),
             consumed_slots: SlotSet::default(),
             field_set_count: FieldSetCount::default(),
@@ -403,6 +432,9 @@ impl SharedState {
             fields_visible: options.fields_visible,
             field_sets: Vec::new(),
             field_set_rows: Vec::new(),
+            field_cells: Vec::new(),
+            field_set_wanted: HashSet::new(),
+            field_set_hidden: HashSet::new(),
             spells: Vec::new(),
             spell_rows: Vec::new(),
             spell_markers: HashSet::new(),
@@ -487,6 +519,14 @@ impl SharedState {
                     .any(|zone| zone.name.as_str() == name)
             })
             .unwrap_or_else(|| "zone-gui".to_string())
+    }
+
+    /// Next free `set-N` name for a GUI-created field set.
+    pub(crate) fn next_set_name(&self) -> String {
+        (1..)
+            .map(|index| format!("set-{index}"))
+            .find(|name| !self.field_sets.iter().any(|set| set.name.as_str() == name))
+            .unwrap_or_else(|| "set-gui".to_string())
     }
 
     /// Whether the millimeter position lands inside a visible card's
@@ -695,6 +735,28 @@ impl SharedState {
             );
             emitted.hash(&mut hasher);
         }
+        // Per-set field occupancy feeds the field-sets card's meter
+        // and can resolve on an idle `Engine::tick` (the last
+        // contact's lift confirming) where no device frame arrives -
+        // hash name+counts so that resolution still repaints.
+        for row in &self.field_set_rows {
+            row.name.as_str().hash(&mut hasher);
+            row.occupied_count.hash(&mut hasher);
+            row.pending_count.hash(&mut hasher);
+        }
+        // Per-cell live state drives the field overlay's highlight,
+        // counters and afterglow: pending/totals change with device
+        // traffic; the `last_occupied` elapsed bucket keeps repaints
+        // coming while the glow decays - saturated at FIELD_GLOW_MS
+        // so an idle surface goes still again.
+        for cell in &self.field_cells {
+            cell.pending.as_u32().hash(&mut hasher);
+            cell.forwarded_total.as_u32().hash(&mut hasher);
+            cell.suppressed_total.as_u32().hash(&mut hasher);
+            cell.last_occupied
+                .map(|at| at.elapsed().as_millis().min(u128::from(FIELD_GLOW_MS)) / GLOW_BUCKET_MS)
+                .hash(&mut hasher);
+        }
         self.signature_zone_hits = zone_hits;
         self.signature_positions = positions;
         self.signature_rotations = rotations;
@@ -746,6 +808,8 @@ impl SharedState {
                 &self.spells,
                 &self.spell_markers,
                 &self.last_spell.as_ref().map(|(matched, _)| matched),
+                &self.field_set_wanted,
+                &self.field_set_hidden,
             ),
             (
                 &self.edge_margin_visible,

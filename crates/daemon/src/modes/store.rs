@@ -120,6 +120,51 @@ pub(crate) fn save_dead_zones(engine: &Engine) -> usize {
     written
 }
 
+/// Reconciles `fields.d` with the engine's live field sets - the
+/// field-sets card's Save button: every registered set gets a store
+/// file, entries for sets no longer registered are removed. Session
+/// adds, renames, policy changes and removals commit together in one
+/// shot. Returns the number of files written.
+pub(crate) fn save_field_sets(engine: &Engine) -> usize {
+    let Some(store) = runtime_store_dir("fields.d") else {
+        return 0;
+    };
+    let sets = engine.field_sets();
+    let mut written = 0usize;
+    for set in sets {
+        let name = set.name.as_str();
+        match std::fs::create_dir_all(&store).and_then(|_| {
+            std::fs::write(
+                store.join(format!("{name}.toml")),
+                toml::to_string_pretty(set).unwrap_or_default(),
+            )
+        }) {
+            Ok(()) => {
+                written += 1;
+                info!(name, "field set persisted");
+            }
+            Err(e) => warn!(error = %e, name, "persist failed"),
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&store) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let stale = path.extension().is_some_and(|ext| ext == "toml")
+                && path
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .is_some_and(|stem| !sets.iter().any(|set| set.name.as_str() == stem));
+            if stale {
+                match std::fs::remove_file(&path) {
+                    Ok(()) => info!(path = %path.display(), "field set store entry removed"),
+                    Err(e) => warn!(error = %e, path = %path.display(), "unpersist failed"),
+                }
+            }
+        }
+    }
+    written
+}
+
 /// Persists the live spell set into `spells.d` - the spells card's
 /// Save button reconciles session changes (enabled toggles, runtime
 /// unregistrations) the way `PersistDeadZones` reconciles zones:

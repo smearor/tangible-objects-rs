@@ -25,6 +25,7 @@ use tracing::warn;
 use super::interfaces::Interfaces;
 use super::store::persist_registration;
 use super::store::save_dead_zones;
+use super::store::save_field_sets;
 use super::store::save_profile_states;
 use super::store::save_spells;
 use super::store::unpersist;
@@ -420,15 +421,56 @@ pub(crate) fn apply_registration(
                 warn!(%id, "profile not found");
             }
         }
-        ControlCommand::UnregisterFieldSet { name } => {
+        ControlCommand::UnregisterFieldSet {
+            name,
+            unpersist: also_unpersist,
+        } => {
             if engine.remove_field_set(&name) {
                 runtime.set_field_sets(engine.field_sets().to_vec());
-                unpersist("fields.d", name.as_str());
+                if also_unpersist {
+                    unpersist("fields.d", name.as_str());
+                }
                 runtime.emit_lifecycle(LifecycleEvent::FieldSetUnregistered { name: name.clone() });
                 info!(%name, "field set removed");
             } else {
                 warn!(%name, "field set not found");
             }
+        }
+        ControlCommand::RenameFieldSet { name, new_name } => {
+            match engine.rename_field_set(&name, new_name.clone()) {
+                Ok(true) => {
+                    runtime.set_field_sets(engine.field_sets().to_vec());
+                    // The name is the set's identity - consumers see
+                    // an unregister/register pair, like the mutation
+                    // itself.
+                    runtime.emit_lifecycle(LifecycleEvent::FieldSetUnregistered {
+                        name: name.clone(),
+                    });
+                    runtime.emit_lifecycle(LifecycleEvent::FieldSetRegistered {
+                        name: new_name.clone(),
+                        owner: engine.field_set_owner(&new_name).cloned(),
+                    });
+                    info!(%name, %new_name, "field set renamed");
+                }
+                Ok(false) => warn!(%name, "field set not found"),
+                Err(error) => warn!(%name, %error, "field set rename rejected"),
+            }
+        }
+        ControlCommand::SetFieldSetPolicy {
+            name,
+            policy,
+            suppress,
+        } => {
+            if engine.set_field_set_policy(&name, policy, suppress) {
+                runtime.set_field_sets(engine.field_sets().to_vec());
+                info!(%name, %policy, %suppress, "field set policy changed");
+            } else {
+                warn!(%name, "field set not found");
+            }
+        }
+        ControlCommand::PersistFieldSets => {
+            let written = save_field_sets(engine);
+            info!(written, "field sets persisted");
         }
         ControlCommand::UnregisterDeadZone {
             name,
@@ -674,7 +716,6 @@ pub(crate) fn apply_registration(
         }
         #[cfg(feature = "gui")]
         ControlCommand::SetGuiVisible(visible) => runtime.set_gui_visible(visible),
-        #[cfg(feature = "gui")]
         ControlCommand::SetDisplayRotation(rotation) => {
             info!(%rotation, "display rotation changed");
             runtime.set_display_rotation(rotation);

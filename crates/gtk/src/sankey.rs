@@ -13,6 +13,7 @@ use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 use smearor_commons_drawing::CairoTarget;
 use smearor_commons_drawing::DrawDiagramOps;
+use smearor_commons_drawing::DrawTextOps;
 use smearor_commons_drawing::Sankey;
 use smearor_commons_drawing::SankeyColumn;
 use smearor_commons_drawing::SankeyEdge;
@@ -38,6 +39,13 @@ const NODE_GAP: f64 = 6.0;
 const EDGE_ALPHA: f64 = 0.45;
 /// Node label font size (px).
 const LABEL_SIZE: f32 = 11.0;
+/// Minimum baseline-to-baseline distance of stacked same-column
+/// labels (px) - dead flows collapse their nodes to zero height,
+/// and without the pitch their labels overlap on one line.
+const LABEL_PITCH: f64 = 14.0;
+/// Minimum column pitch in px - the floor the label-sized gaps
+/// can't shrink below even when every label is missing.
+const MIN_PITCH: f64 = 48.0;
 /// EMA weight toward a rising target - spikes show immediately.
 const EMA_ATTACK: f64 = 0.30;
 /// EMA weight toward a falling target - flows fade gracefully.
@@ -45,11 +53,11 @@ const EMA_RELEASE: f64 = 0.08;
 /// Smoothed flow below which the pane hides entirely.
 const HIDE_THRESHOLD: f64 = 0.05;
 
-/// The ten pipeline flows the diagram displays - raw per-frame
+/// The eleven pipeline flows the diagram displays - raw per-frame
 /// counts on construction, EMA-smoothed while held by the pane.
 /// EMA is linear, so the conservation `input = edge + dead +
-/// surviving` and `surviving = figures + field + gesture +
-/// forwarded` survives smoothing without extra work.
+/// surviving` and `surviving = figures + field + field_direct +
+/// gesture + cards + forwarded` survives smoothing without extra work.
 #[derive(Default)]
 pub(crate) struct Flows {
     /// Contacts on the input at frame start.
@@ -64,6 +72,9 @@ pub(crate) struct Flows {
     figures: f64,
     /// Contacts in `suppress`-enabled fields.
     field: f64,
+    /// Contacts in `passthrough`-policy fields - they reach the OS
+    /// unfiltered, attributed separately from the free remainder.
+    field_direct: f64,
     /// Contacts withheld by an armed/consumed gesture.
     gesture: f64,
     /// Contacts inside a visible card's footprint - GUI
@@ -110,13 +121,14 @@ impl Flows {
         }
         let figures = exact + partial;
         let field = f64::from(s.field_suppressed.as_u32());
+        let field_direct = f64::from(s.field_passthrough.as_u32());
         let gesture = s.gesture_slots.union(&s.consumed_slots.0).count() as f64;
         let cards = s
             .touches
             .iter()
             .filter(|touch| s.is_card_contact(touch))
             .count() as f64;
-        let forwarded = (surviving - figures - field - gesture - cards).max(0.0);
+        let forwarded = (surviving - figures - field - field_direct - gesture - cards).max(0.0);
         Self {
             input,
             edge,
@@ -124,6 +136,7 @@ impl Flows {
             surviving,
             figures,
             field,
+            field_direct,
             gesture,
             cards,
             forwarded,
@@ -141,6 +154,7 @@ impl Flows {
         self.surviving = ema(self.surviving, raw.surviving);
         self.figures = ema(self.figures, raw.figures);
         self.field = ema(self.field, raw.field);
+        self.field_direct = ema(self.field_direct, raw.field_direct);
         self.gesture = ema(self.gesture, raw.gesture);
         self.cards = ema(self.cards, raw.cards);
         self.forwarded = ema(self.forwarded, raw.forwarded);
@@ -180,6 +194,7 @@ pub(crate) fn sankey_area() -> (DrawingArea, Rc<RefCell<Flows>>) {
         fl!(language_loader(), "sankey-surviving"),
         fl!(language_loader(), "sankey-figures"),
         fl!(language_loader(), "sankey-field"),
+        fl!(language_loader(), "sankey-field-direct"),
         fl!(language_loader(), "sankey-spells"),
         fl!(language_loader(), "sankey-forwarded"),
         fl!(language_loader(), "sankey-cards"),
@@ -190,7 +205,7 @@ pub(crate) fn sankey_area() -> (DrawingArea, Rc<RefCell<Flows>>) {
     area.set_content_height(SANKEY_HEIGHT);
     area.set_hexpand(true);
     let flows_draw = flows.clone();
-    area.set_draw_func(move |_area, cr, width, height| {
+    area.set_draw_func(move |area, cr, width, height| {
         let flows = flows_draw.borrow();
         let nodes = [
             SankeyNode {
@@ -231,33 +246,39 @@ pub(crate) fn sankey_area() -> (DrawingArea, Rc<RefCell<Flows>>) {
             },
             SankeyNode {
                 column: SankeyColumn::new(2),
+                value: SankeyFlow::new(flows.field_direct),
+                color: SceneColor::PassthroughField.color(),
+                label: Some(labels[6].as_str()),
+            },
+            SankeyNode {
+                column: SankeyColumn::new(2),
                 value: SankeyFlow::new(flows.gesture),
                 color: SceneColor::TouchLine.color(),
-                label: Some(labels[6].as_str()),
+                label: Some(labels[7].as_str()),
             },
             SankeyNode {
                 column: SankeyColumn::new(2),
                 value: SankeyFlow::new(flows.forwarded),
                 color: SceneColor::EmptyState.color(),
-                label: Some(labels[7].as_str()),
+                label: Some(labels[8].as_str()),
             },
             SankeyNode {
                 column: SankeyColumn::new(2),
                 value: SankeyFlow::new(flows.cards),
                 color: SceneColor::Notice.color(),
-                label: Some(labels[8].as_str()),
+                label: Some(labels[9].as_str()),
             },
             SankeyNode {
                 column: SankeyColumn::new(3),
                 value: SankeyFlow::new(flows.exact),
                 color: SceneColor::White.color(),
-                label: Some(labels[9].as_str()),
+                label: Some(labels[10].as_str()),
             },
             SankeyNode {
                 column: SankeyColumn::new(3),
                 value: SankeyFlow::new(flows.partial),
                 color: SceneColor::Seat.color(),
-                label: Some(labels[10].as_str()),
+                label: Some(labels[11].as_str()),
             },
         ];
         let edges = [
@@ -294,49 +315,133 @@ pub(crate) fn sankey_area() -> (DrawingArea, Rc<RefCell<Flows>>) {
             SankeyEdge {
                 from: SankeyNodeIndex::new(3),
                 to: SankeyNodeIndex::new(6),
-                value: SankeyFlow::new(flows.gesture),
+                value: SankeyFlow::new(flows.field_direct),
                 color: None,
             },
             SankeyEdge {
                 from: SankeyNodeIndex::new(3),
                 to: SankeyNodeIndex::new(7),
-                value: SankeyFlow::new(flows.forwarded),
+                value: SankeyFlow::new(flows.gesture),
                 color: None,
             },
             SankeyEdge {
                 from: SankeyNodeIndex::new(3),
                 to: SankeyNodeIndex::new(8),
+                value: SankeyFlow::new(flows.forwarded),
+                color: None,
+            },
+            SankeyEdge {
+                from: SankeyNodeIndex::new(3),
+                to: SankeyNodeIndex::new(9),
                 value: SankeyFlow::new(flows.cards),
                 color: None,
             },
             SankeyEdge {
                 from: SankeyNodeIndex::new(4),
-                to: SankeyNodeIndex::new(9),
+                to: SankeyNodeIndex::new(10),
                 value: SankeyFlow::new(flows.exact),
                 color: None,
             },
             SankeyEdge {
                 from: SankeyNodeIndex::new(4),
-                to: SankeyNodeIndex::new(10),
+                to: SankeyNodeIndex::new(11),
                 value: SankeyFlow::new(flows.partial),
                 color: None,
             },
         ];
         let mut target = CairoTarget::new(cr, Size::new(width.max(0) as u32, height.max(0) as u32));
-        let _ = target.draw_sankey(
-            Sankey::new(
-                Rect::new(
-                    Vec2::<Pixels>::ZERO,
-                    Vec2::<Pixels>::new(f64::from(width), f64::from(height)),
+        let font_size = Pixels::new(LABEL_SIZE);
+        // The column gaps host the labels, so the diagram is sized
+        // around them instead of abbreviating: every gap gets its
+        // column's widest label plus margins, and the last column's
+        // labels draw past the bar into a right margin the bounds
+        // leave free. `set_content_width` requests the total - the
+        // card's hexpand grows it, and `fit_label` below stays the
+        // fallback when the allocation comes out tighter.
+        let column_count = sankey_column_count(&nodes).max(1);
+        let last_column = column_count.saturating_sub(1);
+        let mut label_widths = vec![0.0_f64; column_count];
+        for node in &nodes {
+            if let Some(label) = node.label
+                && let Ok(extent) = target.text_extent(None, label, font_size)
+            {
+                let widest = &mut label_widths[node.column.as_usize()];
+                *widest = widest.max(extent.x);
+            }
+        }
+        // A gap hosts one column's labels only: the widest label
+        // plus margins plus the next bar become the minimum column
+        // pitch. The last column's labels draw into `right_margin`
+        // right of its bar instead.
+        let min_pitch = label_widths[..last_column]
+            .iter()
+            .map(|widest| widest + NODE_WIDTH + 2.0 * NODE_GAP)
+            .fold(MIN_PITCH, f64::max);
+        let right_margin = label_widths[last_column] + 2.0 * NODE_GAP;
+        let wanted = last_column as f64 * min_pitch + NODE_WIDTH + right_margin;
+        area.set_content_width(wanted.ceil() as i32);
+        let sankey = Sankey::new(
+            Rect::new(
+                Vec2::<Pixels>::ZERO,
+                Vec2::<Pixels>::new(
+                    (f64::from(width) - right_margin).max(MIN_PITCH),
+                    f64::from(height),
                 ),
-                Pixels::new(NODE_WIDTH),
-                Pixels::new(NODE_GAP),
-                EDGE_ALPHA,
-                &nodes,
-                &edges,
-            )
-            .with_labels(Pixels::new(LABEL_SIZE), SceneColor::Label.color()),
+            ),
+            Pixels::new(NODE_WIDTH),
+            Pixels::new(NODE_GAP),
+            EDGE_ALPHA,
+            &nodes,
+            &edges,
         );
+        let _ = target.draw_sankey(sankey);
+        // Labels run a second pass, all left-aligned right of their
+        // bar (the last column's text flows into the right margin).
+        // `draw_sankey`'s own label pass centers each label on its
+        // bar, so dead flows (zero-height bars) stack same-column
+        // labels on one line - enforce a minimum baseline pitch per
+        // column instead (`nodes` arrive in stacking order, so a
+        // forward pass suffices) and clamp the baselines into the
+        // bounds. `fit_label` ellipsizes only when the allocated
+        // width ends up below the request.
+        let mut baselines = vec![f64::NEG_INFINITY; column_count];
+        for (index, node) in nodes.iter().enumerate() {
+            let (Some(origin), Some(label)) = (sankey.label_origin(index, font_size), node.label)
+            else {
+                continue;
+            };
+            let column = node.column.as_usize();
+            let baseline = &mut baselines[column];
+            let mut origin = origin;
+            origin.y = origin
+                .y
+                .clamp(font_size.as_f64() + 1.0, f64::from(height) - 2.0)
+                .max(*baseline);
+            *baseline = origin.y + LABEL_PITCH;
+            if let Some(rect) = sankey.node_rect(index) {
+                origin.x = rect.min.x + rect.width() + NODE_GAP;
+            }
+            // Room until the next column's first bar - nodes iterate
+            // in stacking order, so that bar is the first rect found
+            // for `column + 1`. The last column's labels get the
+            // right margin up to the canvas edge.
+            let right = nodes
+                .iter()
+                .enumerate()
+                .skip(index + 1)
+                .find(|(_, next)| next.column.as_usize() > column)
+                .and_then(|(next, _)| sankey.node_rect(next))
+                .map(|rect| rect.min.x - NODE_GAP)
+                .unwrap_or(f64::from(width) - 2.0);
+            let text = fit_label(&target, label, font_size, right - origin.x);
+            let _ = target.draw_text(
+                None,
+                origin.into(),
+                &text,
+                font_size,
+                SceneColor::Label.color(),
+            );
+        }
     });
     (area, flows)
 }
@@ -354,5 +459,41 @@ pub(crate) fn feed_sankey(s: &SharedState, flows: &Rc<RefCell<Flows>>, area: &Dr
     // only while at least one flow is alive.
     if active {
         area.queue_draw();
+    }
+}
+
+/// The column count a node set spans - highest `SankeyNode::column`
+/// plus one (mirrors `Sankey::column_count`, needed before the spec
+/// exists so the gaps can be sized for the labels).
+fn sankey_column_count(nodes: &[SankeyNode]) -> usize {
+    nodes
+        .iter()
+        .map(|node| node.column.as_usize())
+        .max()
+        .map_or(0, |max| max + 1)
+}
+
+/// `label` shortened with a trailing ellipsis until `text_extent`
+/// fits `max_width` - the original text when it already fits, a
+/// bare ellipsis when nothing does.
+fn fit_label(target: &CairoTarget, label: &str, font_size: Pixels<f32>, max_width: f64) -> String {
+    let fits = |text: &str| {
+        target
+            .text_extent(None, text, font_size)
+            .map(|extent| extent.x <= max_width)
+            .unwrap_or(false)
+    };
+    if fits(label) {
+        return label.to_string();
+    }
+    let mut fitted = label.to_string();
+    loop {
+        if fitted.pop().is_none() {
+            return "…".to_string();
+        }
+        let candidate = format!("{fitted}…");
+        if fits(&candidate) {
+            return candidate;
+        }
     }
 }

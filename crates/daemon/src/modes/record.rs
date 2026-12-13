@@ -31,6 +31,7 @@ use super::setup::effective_calibration;
 use smearor_commons_daemon::ShutdownFlag;
 use smearor_commons_daemon::sd_notify::PollWatchdog;
 use tangible_objects_model::DetectionConfig;
+use tangible_objects_model::DisplayRotation;
 
 /// Number of frames a keypress label applies to (~1 s at 120 Hz report rate).
 const LABEL_FRAME_COUNT: u64 = 120;
@@ -43,6 +44,7 @@ const LABEL_FRAME_COUNT: u64 = 120;
 /// cleanly (drains and flushes both writers); Ctrl+C also ends it but may
 /// lose the buffered tail. `SetRecordLabel`/`StopRecording` control commands
 /// are honored live - API-driven labeling for application sessions.
+#[allow(clippy::too_many_arguments)]
 pub fn run_record(
     path: &Path,
     base: &Path,
@@ -51,6 +53,7 @@ pub fn run_record(
     interfaces: Interfaces,
     config: DetectionConfig,
     device_profiles: Option<&Path>,
+    display_rotation: DisplayRotation,
 ) -> Result<()> {
     let mut device = TouchDevice::open(path).into_diagnostic()?;
     if config.import_slots {
@@ -99,6 +102,7 @@ pub fn run_record(
     let profiles: Vec<ProfileInfo> = patterns.iter().map(ProfileInfo::from).collect();
     let (mut runtime, handle) = EngineRuntime::new(Vec::new(), profiles);
     runtime.set_completion(config.completion);
+    runtime.set_display_rotation(display_rotation);
     runtime.set_field_sets(engine.field_sets().to_vec());
     runtime.set_dead_zones(engine.dead_zones().to_vec());
     runtime.set_spells(engine.spells().to_vec());

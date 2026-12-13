@@ -218,6 +218,21 @@ impl EngineMcp {
         ))]))
     }
 
+    /// The display rotation as last set (`--display-rotation` or
+    /// `set_display_rotation`): `"0"`, `"90"`, `"180"` or `"270"`
+    /// degrees clockwise - field-set registrants need it to convert
+    /// display coordinates to panel-native millimeters.
+    #[tool(
+        description = "Get the display rotation of the surface's presentation ('0', '90', '180' or '270' degrees clockwise) - needed to convert display coordinates to panel-native millimeters."
+    )]
+    async fn display_rotation(&self) -> Result<CallToolResult, ErrorData> {
+        let snapshot = self.handle.snapshot();
+        Ok(CallToolResult::success(vec![ContentBlock::text(format!(
+            "display rotation: {}",
+            snapshot.display_rotation
+        ))]))
+    }
+
     /// The passthrough input region as last applied to the GUI surface:
     /// per-card footprints (position/rotation/scale plus rasterized
     /// bounds), the unioned region extents, the board-to-surface origin

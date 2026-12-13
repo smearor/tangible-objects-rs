@@ -1,14 +1,20 @@
+use std::collections::BTreeSet;
+use std::time::Instant;
+
 use tangible_objects_model::ContactCount;
+use tangible_objects_model::FieldPolicy;
 use tangible_objects_model::FieldSet;
 use tangible_objects_model::FieldSetName;
 use tangible_objects_model::FrameCount;
 use tangible_objects_model::SlotSet;
+use tangible_objects_model::TouchPointSlot;
 use tangible_objects_model::TouchSet;
 
 use tracing::warn;
 
 use super::CellState;
 use super::EngineEvent;
+use super::FieldCellStats;
 
 /// Occupancy tracker for [`FieldSet`]s.
 ///
@@ -78,6 +84,57 @@ impl FieldTracker {
             .count()
     }
 
+    /// Confirmed-occupied fields of the named set - the per-set
+    /// slice of [`Self::occupied_count`]. `0` when no set with
+    /// `name` is registered.
+    pub fn occupied_count_of(&self, name: &FieldSetName) -> usize {
+        let Some(index) = self.sets.iter().position(|set| set.name == *name) else {
+            return 0;
+        };
+        self.states[index]
+            .iter()
+            .filter(|cell| !cell.stable_count.is_zero())
+            .count()
+    }
+
+    /// Fields of the named set holding a raw contact right now -
+    /// the undebounced slice of [`Self::occupied_count_of`] for the
+    /// card's meter so short taps stay visible. `0` when no set
+    /// with `name` is registered.
+    pub fn pending_count_of(&self, name: &FieldSetName) -> usize {
+        let Some(index) = self.sets.iter().position(|set| set.name == *name) else {
+            return 0;
+        };
+        self.states[index]
+            .iter()
+            .filter(|cell| !cell.pending_count.is_zero())
+            .count()
+    }
+
+    /// Per-field live counters for the GUI overlay: instantaneous
+    /// occupancy, cumulative action totals and last-activity
+    /// timestamps across every loaded set's fields.
+    pub fn cell_stats(&self) -> Vec<FieldCellStats> {
+        self.sets
+            .iter()
+            .zip(self.states.iter())
+            .flat_map(|(set, cells)| {
+                set.fields
+                    .iter()
+                    .zip(cells.iter())
+                    .map(|(field, cell)| FieldCellStats {
+                        set: set.name.clone(),
+                        field: field.name.clone(),
+                        pending: cell.pending_count,
+                        forwarded_total: cell.forwarded_total,
+                        suppressed_total: cell.suppressed_total,
+                        last_occupied: cell.last_occupied,
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Total field count across all loaded sets.
     pub fn field_count(&self) -> usize {
         self.sets.iter().map(|set| set.fields.len()).sum()
@@ -107,6 +164,37 @@ impl FieldTracker {
         true
     }
 
+    /// Renames a field set - the name is the set's identity, so the
+    /// caller re-keys its owner record with it. The cell states stay
+    /// untouched (index-parallel). Returns `false` when no set with
+    /// `name` is registered; the caller rejects name collisions.
+    pub fn rename_set(&mut self, name: &FieldSetName, new_name: FieldSetName) -> bool {
+        let Some(index) = self.sets.iter().position(|set| set.name == *name) else {
+            return false;
+        };
+        self.sets[index].name = new_name;
+        true
+    }
+
+    /// Changes a set's contact handling (`SetFieldSetPolicy` command) -
+    /// the [`FieldPolicy`][tangible_objects_model::FieldPolicy] plus
+    /// the `suppress` flag under it, normalized the way registration
+    /// does (`passthrough` wins over `suppress = true`). Returns
+    /// `false` when no set with `name` is registered.
+    pub fn set_policy(&mut self, name: &FieldSetName, policy: FieldPolicy, suppress: bool) -> bool {
+        let Some(index) = self.sets.iter().position(|set| set.name == *name) else {
+            return false;
+        };
+        let set = &mut self.sets[index];
+        set.policy = policy;
+        set.suppress = suppress;
+        if set.has_policy_conflict() {
+            warn!(set = %set.name, "field set policy=passthrough conflicts with suppress=true - passthrough wins, suppress cleared");
+            set.normalize_policy();
+        }
+        true
+    }
+
     /// Slots whose touches sit inside a field of a `suppress`-enabled
     /// set - merged into the proxy's suppression set so marker contacts
     /// never reach the OS (SINGLE_CONTACT_FIELD.md).
@@ -121,6 +209,28 @@ impl FieldTracker {
                 self.sets.iter().any(|set| {
                     set.enabled
                         && set.suppress
+                        && set
+                            .fields
+                            .iter()
+                            .any(|field| set.field_contains(field, touch))
+                })
+            })
+            .map(|touch| touch.slot)
+            .collect()
+    }
+
+    /// Slots whose touches sit inside a field of a
+    /// `passthrough`-policy set - they bypass intervention and
+    /// reach the OS unfiltered (FIELD_SET_PASSTHROUGH.md), so this
+    /// is attribution, not suppression: the Sankey's "field direct"
+    /// flow counts them. Disabled sets passthrough nothing.
+    pub fn passthrough_slots(&self, touches: TouchSet<'_>) -> SlotSet {
+        touches
+            .iter()
+            .filter(|touch| {
+                self.sets.iter().any(|set| {
+                    set.enabled
+                        && set.is_passthrough()
                         && set
                             .fields
                             .iter()
@@ -159,12 +269,29 @@ impl FieldTracker {
                 continue;
             }
             for (field, cell) in set.fields.iter().zip(cells.iter_mut()) {
-                let raw = ContactCount::from(
-                    touches
-                        .iter()
-                        .filter(|touch| set.field_contains(field, touch))
-                        .count(),
-                );
+                let inside: BTreeSet<TouchPointSlot> = touches
+                    .iter()
+                    .filter(|touch| set.field_contains(field, touch))
+                    .map(|touch| touch.slot)
+                    .collect();
+                let raw = ContactCount::from(inside.len());
+                // Contacts crossing the field's boundary count toward
+                // what the set does with them: suppressed ones toward
+                // `suppressed_total`, the rest toward `forwarded_total`.
+                let entered = inside.difference(&cell.inside_slots).count() as u32;
+                if entered > 0 {
+                    if set.suppress {
+                        cell.suppressed_total =
+                            ContactCount::new(cell.suppressed_total.as_u32() + entered);
+                    } else {
+                        cell.forwarded_total =
+                            ContactCount::new(cell.forwarded_total.as_u32() + entered);
+                    }
+                }
+                cell.inside_slots = inside;
+                if !raw.is_zero() {
+                    cell.last_occupied = Some(Instant::now());
+                }
 
                 if raw == cell.pending_count {
                     cell.run_length += 1;

@@ -9,6 +9,7 @@ use tangible_objects_analysis::SimilarityReport;
 use tangible_objects_model::AnalysisMode;
 use tangible_objects_model::CompletionConfig;
 use tangible_objects_model::DeadZone;
+use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FieldSet;
 use tangible_objects_model::FilterMode;
 use tangible_objects_model::Owner;
@@ -131,6 +132,15 @@ impl QueryRoot {
     /// User-facing message currently shown by the GUI.
     async fn message(&self, ctx: &Context<'_>) -> Result<Option<String>> {
         Ok(ctx.data::<EngineHandle>()?.snapshot().message)
+    }
+
+    /// Quarter-turn the surface's presentation is rendered under
+    /// (`setDisplayRotation` / `--display-rotation`). Field sets are
+    /// registered in panel-native millimeters, so an app sizing them
+    /// from display coordinates needs this rotation for the
+    /// conversion. `DEG_0` on headless daemons until set.
+    async fn display_rotation(&self, ctx: &Context<'_>) -> Result<DisplayRotation> {
+        Ok(ctx.data::<EngineHandle>()?.snapshot().display_rotation)
     }
 
     /// All registered occupancy field sets with their cells - the

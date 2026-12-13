@@ -621,10 +621,14 @@ impl MutationRoot {
         }
     }
 
-    /// Removes a field set by name.
+    /// Removes a field set by name - also deletes its `fields.d`
+    /// store entry (remove means gone for good).
     async fn unregister_field_set(&self, ctx: &Context<'_>, name: FieldSetName) -> Result<bool> {
         ctx.data::<EngineHandle>()?
-            .send_command(ControlCommand::UnregisterFieldSet { name })
+            .send_command(ControlCommand::UnregisterFieldSet {
+                name,
+                unpersist: true,
+            })
             .await
             .map_err(|_| Error::new("control channel closed: device loop is not running"))?;
         Ok(true)

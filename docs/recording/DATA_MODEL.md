@@ -204,7 +204,7 @@ enum ControlCommand {
     Register { registration: Box<Registration>, owner: Option<Owner>, lifetime: Lifetime, /* + reply channel */ },
     UpdateProfile { id: PatternId, profile: Box<ProfileFile> },
     UnregisterPattern { id: PatternId },
-    UnregisterFieldSet { name: FieldSetName },
+    UnregisterFieldSet { name: FieldSetName, unpersist: bool },
     UnregisterOwner { owner: Owner },
     SetGuiVisible(bool),
     SetDisplayRotation(DisplayRotation),

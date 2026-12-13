@@ -11,6 +11,7 @@ use tangible_objects_engine::LegacyMode;
 use tangible_objects_model::CompletionConfig;
 use tangible_objects_model::DeadZoneName;
 use tangible_objects_model::DisplayRotation;
+use tangible_objects_model::FieldPolicy;
 use tangible_objects_model::FieldSetName;
 use tangible_objects_model::FigureColor;
 use tangible_objects_model::FilterMode;
@@ -209,7 +210,43 @@ pub enum ControlCommand {
     UnregisterFieldSet {
         /// Field set to remove.
         name: FieldSetName,
+        /// Also delete the set's `fields.d` store entry. Interface
+        /// callers pass `true` (remove means gone for good); the GUI
+        /// card passes `false` so removals stay session-scoped until
+        /// its Save button commits them via [`Self::PersistFieldSets`].
+        unpersist: bool,
     },
+    /// Rename a registered field set - the name is the set's
+    /// identity, so this re-keys it in the live set. Session-scoped
+    /// until [`Self::PersistFieldSets`] reconciles the store files;
+    /// rejected on a name collision.
+    RenameFieldSet {
+        /// Field set to rename.
+        name: FieldSetName,
+        /// Replacement identity.
+        new_name: FieldSetName,
+    },
+    /// Change a registered field set's contact handling - the
+    /// [`FieldPolicy`] plus the `suppress` flag under it (the GUI's
+    /// policy cycler moves through `suppress` → `suppressed` →
+    /// `passthrough`). `passthrough` wins over `suppress = true` the
+    /// way registration normalizes it. Session-scoped until
+    /// [`Self::PersistFieldSets`].
+    SetFieldSetPolicy {
+        /// Field set to change.
+        name: FieldSetName,
+        /// New contact policy.
+        policy: FieldPolicy,
+        /// New suppress flag - only meaningful under the
+        /// [`FieldPolicy::Suppress`] policy.
+        suppress: bool,
+    },
+    /// Reconcile `fields.d` with the live field-set list: writes a
+    /// store file per registered set and removes store entries whose
+    /// set is no longer registered - the field-sets card's Save
+    /// button, committing session adds, renames, policy changes and
+    /// removals in one shot.
+    PersistFieldSets,
     /// Remove a dead zone by name.
     UnregisterDeadZone {
         /// Dead zone to remove.

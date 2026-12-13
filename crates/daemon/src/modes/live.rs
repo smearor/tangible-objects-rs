@@ -26,6 +26,7 @@ use super::setup::effective_calibration;
 use smearor_commons_daemon::ShutdownFlag;
 use smearor_commons_daemon::sd_notify::PollWatchdog;
 use tangible_objects_model::DetectionConfig;
+use tangible_objects_model::DisplayRotation;
 use tracing::error;
 use tracing::info;
 use tracing::warn;
@@ -40,6 +41,7 @@ pub fn run_live(
     interfaces: Interfaces,
     config: DetectionConfig,
     device_profiles: Option<&Path>,
+    display_rotation: DisplayRotation,
 ) -> Result<()> {
     let mut device = TouchDevice::open(path).into_diagnostic()?;
     if config.import_slots {
@@ -77,6 +79,7 @@ pub fn run_live(
     let profiles: Vec<ProfileInfo> = patterns.iter().map(ProfileInfo::from).collect();
     let (mut runtime, handle) = EngineRuntime::new(Vec::new(), profiles);
     runtime.set_completion(config.completion);
+    runtime.set_display_rotation(display_rotation);
     runtime.set_field_sets(engine.field_sets().to_vec());
     runtime.set_dead_zones(engine.dead_zones().to_vec());
     runtime.set_spells(engine.spells().to_vec());

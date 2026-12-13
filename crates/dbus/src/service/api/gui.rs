@@ -18,7 +18,7 @@ pub(crate) async fn set_gui_visible(service: &EngineService, visible: bool) -> f
 
 /// Quarter-turn the GUI canvas renders (`--gui` mode): `"0"`, `"90"`,
 /// `"180"` or `"270"` degrees clockwise from the viewer's perspective -
-/// ignored on headless daemons.
+/// stored as display state on headless daemons.
 pub(crate) async fn set_display_rotation(
     service: &EngineService,
     rotation: &str,
@@ -29,6 +29,14 @@ pub(crate) async fn set_display_rotation(
         .send_command(ControlCommand::SetDisplayRotation(parsed))
         .await
         .map_err(|_| fdo::Error::Failed("device loop is not running".to_string()))
+}
+
+/// The display rotation as last set (`--display-rotation` or
+/// `set_display_rotation`) - `"0"`/`"90"`/`"180"`/`"270"`. Field-set
+/// registrants need it to convert display coordinates to
+/// panel-native millimeters.
+pub(crate) async fn display_rotation(service: &EngineService) -> String {
+    service.handle.snapshot().display_rotation.to_string()
 }
 
 /// Shows or hides the dead-zone overlay on the GUI canvas - ignored

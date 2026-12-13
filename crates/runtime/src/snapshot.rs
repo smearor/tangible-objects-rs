@@ -3,6 +3,7 @@ use smearor_commons_color::AlphaPercent;
 use tangible_objects_model::CompletionConfig;
 use tangible_objects_model::ContactCount;
 use tangible_objects_model::DeadZone;
+use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FieldSet;
 use tangible_objects_model::FilterMode;
 use tangible_objects_model::InputRegionDiagnostics;
@@ -63,6 +64,10 @@ pub struct EngineSnapshot {
     /// Contacts withheld by `suppress`-enabled field sets on the
     /// last processed frame.
     pub field_suppressed: ContactCount,
+    /// Contacts inside fields of `passthrough`-policy sets on the
+    /// last processed frame - they bypass intervention and reach
+    /// the OS unfiltered.
+    pub field_passthrough: ContactCount,
     /// Slots gesture detection holds open on the last processed
     /// frame.
     pub gesture_slots: SlotSet,
@@ -71,6 +76,13 @@ pub struct EngineSnapshot {
     /// User-facing message currently displayed in the GUI
     /// (`show_message` command).
     pub message: Option<String>,
+    /// Quarter-turn the surface's presentation is rendered under
+    /// (`set_display_rotation` command / `--display-rotation`) -
+    /// display state published unconditionally like `filter_mode`:
+    /// `Deg0` on headless daemons until set. Field-set registrants
+    /// need it to convert display coordinates back to panel-native
+    /// millimeters.
+    pub display_rotation: DisplayRotation,
     /// Whether the daemon-embedded GUI window is shown
     /// (`SetGuiVisible` command) - only present with the `gui`
     /// feature.

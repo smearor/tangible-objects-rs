@@ -45,6 +45,11 @@ pub struct EngineFrame {
     /// Contacts withheld by `suppress`-enabled field sets this
     /// frame (on the post-filter touch set).
     pub field_suppressed: ContactCount,
+    /// Contacts inside fields of `passthrough`-policy sets this
+    /// frame (on the post-filter touch set) - they bypass
+    /// intervention and reach the OS unfiltered; the Sankey's
+    /// "field direct" flow counts them.
+    pub field_passthrough: ContactCount,
     /// Per-zone attribution of the contacts the filter saw: every
     /// contact inside a zone's circle, on the post-edge touch set -
     /// for disabled zones too (they observe; their hit history

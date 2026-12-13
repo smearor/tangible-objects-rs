@@ -16,7 +16,6 @@ use tangible_objects_engine::LegacyMode;
 use tangible_objects_model::CompletionConfig;
 use tangible_objects_model::ContactCount;
 use tangible_objects_model::DeadZone;
-#[cfg(feature = "gui")]
 use tangible_objects_model::DisplayRotation;
 use tangible_objects_model::FieldSet;
 use tangible_objects_model::FilterMode;
@@ -113,6 +112,9 @@ pub struct EngineRuntime {
     /// Contacts withheld by `suppress`-enabled field sets on the
     /// last processed frame - forwarded into every snapshot.
     field_suppressed: ContactCount,
+    /// Contacts inside fields of `passthrough`-policy sets on the
+    /// last processed frame - forwarded into every snapshot.
+    field_passthrough: ContactCount,
     /// Slots gesture detection held open on the last processed
     /// frame - forwarded into every snapshot.
     gesture_slots: SlotSet,
@@ -135,8 +137,10 @@ pub struct EngineRuntime {
     #[cfg(feature = "gui")]
     gui_visible: bool,
     /// Quarter turns the GUI canvas renders (`SetDisplayRotation`
-    /// command) - only with the `gui` feature.
-    #[cfg(feature = "gui")]
+    /// command) - display state like `filter_mode`, published in the
+    /// snapshot so interfaces (and apps registering field sets) can
+    /// read the rotation the surface is presented under. Defaults to
+    /// `Deg0` on headless daemons.
     display_rotation: DisplayRotation,
     /// Whether the GUI canvas draws the dead-zone overlay
     /// (`SetDeadZonesVisible` command) - only with the `gui` feature.
@@ -243,6 +247,7 @@ impl EngineRuntime {
             edge_filtered: ContactCount::default(),
             dead_zone_filtered: ContactCount::default(),
             field_suppressed: ContactCount::default(),
+            field_passthrough: ContactCount::default(),
             gesture_slots: SlotSet::default(),
             consumed_slots: SlotSet::default(),
             profiles: profiles.clone(),
@@ -275,7 +280,6 @@ impl EngineRuntime {
             edge_margin: Millimeters::new(0.0),
             legacy_mode: LegacyMode::default(),
             filter_stability: None,
-            #[cfg(feature = "gui")]
             display_rotation: DisplayRotation::default(),
             input_region_diagnostics: InputRegionDiagnostics::default(),
             training: None,
@@ -507,6 +511,7 @@ impl EngineRuntime {
         self.edge_filtered = frame.edge_filtered;
         self.dead_zone_filtered = frame.dead_zone_filtered;
         self.field_suppressed = frame.field_suppressed;
+        self.field_passthrough = frame.field_passthrough;
         self.gesture_slots = frame.gesture_slots.clone();
         self.consumed_slots = frame.consumed_slots.clone();
         let touches_changed = frame
@@ -548,10 +553,12 @@ impl EngineRuntime {
             edge_filtered: self.edge_filtered,
             dead_zone_filtered: self.dead_zone_filtered,
             field_suppressed: self.field_suppressed,
+            field_passthrough: self.field_passthrough,
             gesture_slots: self.gesture_slots.clone(),
             consumed_slots: self.consumed_slots.clone(),
             metrics: self.metrics.clone(),
             message: self.message.clone(),
+            display_rotation: self.display_rotation,
             #[cfg(feature = "gui")]
             gui_visible: self.gui_visible,
             #[cfg(feature = "gui")]
@@ -619,10 +626,12 @@ impl EngineRuntime {
             edge_filtered: self.edge_filtered,
             dead_zone_filtered: self.dead_zone_filtered,
             field_suppressed: self.field_suppressed,
+            field_passthrough: self.field_passthrough,
             gesture_slots: self.gesture_slots.clone(),
             consumed_slots: self.consumed_slots.clone(),
             metrics: self.metrics.clone(),
             message: self.message.clone(),
+            display_rotation: self.display_rotation,
             #[cfg(feature = "gui")]
             gui_visible: self.gui_visible,
             #[cfg(feature = "gui")]
@@ -693,14 +702,14 @@ impl EngineRuntime {
     }
 
     /// Quarter turns the GUI canvas applies (`SetDisplayRotation`
-    /// command). Only with the `gui` feature.
-    #[cfg(feature = "gui")]
+    /// command). Display state - honored by the `--gui` canvas;
+    /// published in snapshots so interface clients can read it.
     pub fn set_display_rotation(&mut self, rotation: DisplayRotation) {
         self.display_rotation = rotation;
     }
 
-    /// The GUI canvas rotation. Only with the `gui` feature.
-    #[cfg(feature = "gui")]
+    /// The display rotation as last set (`--display-rotation` or
+    /// `SetDisplayRotation`) - `Deg0` while nothing set it.
     pub fn display_rotation(&self) -> DisplayRotation {
         self.display_rotation
     }
@@ -1042,6 +1051,7 @@ mod tests {
             edge_filtered: ContactCount::default(),
             dead_zone_filtered: ContactCount::default(),
             field_suppressed: ContactCount::default(),
+            field_passthrough: ContactCount::default(),
             dead_zone_hits: Vec::new(),
         }
     }

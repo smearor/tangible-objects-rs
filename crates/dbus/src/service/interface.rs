@@ -285,9 +285,17 @@ impl EngineService {
 
     /// Quarter-turn the GUI canvas renders: `"0"`, `"90"`, `"180"` or
     /// `"270"` degrees clockwise from the viewer's perspective -
-    /// ignored on headless daemons.
+    /// stored as display state on headless daemons.
     async fn set_display_rotation(&self, rotation: &str) -> fdo::Result<()> {
         api::gui::set_display_rotation(self, rotation).await
+    }
+
+    /// The display rotation as last set (`--display-rotation` or
+    /// `set_display_rotation`): `"0"`, `"90"`, `"180"` or `"270"`.
+    /// Field-set registrants need it to convert display coordinates
+    /// to panel-native millimeters.
+    async fn display_rotation(&self) -> String {
+        api::gui::display_rotation(self).await
     }
 
     /// Shows or hides the dead-zone overlay on the GUI canvas -

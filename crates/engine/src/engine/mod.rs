@@ -9,6 +9,7 @@
 mod cell_state;
 mod detection;
 mod error;
+mod field_cell_stats;
 pub(crate) mod field_tracker;
 mod frame;
 mod gesture_tracker;
@@ -25,6 +26,7 @@ mod trajectory;
 pub(crate) use cell_state::CellState;
 pub use detection::Engine;
 pub use error::EngineError;
+pub use field_cell_stats::FieldCellStats;
 pub use field_tracker::FieldTracker;
 pub use frame::EngineFrame;
 pub use gesture_tracker::GestureTracker;

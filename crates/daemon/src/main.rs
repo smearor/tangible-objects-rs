@@ -181,10 +181,12 @@ struct Cli {
     /// Contact position smoothing EMA (default 0.6, 0 = off)
     #[arg(long, value_name = "a")]
     smoothing_alpha: Option<f64>,
-    /// Display rotation for the GTK canvas (--gui): quarter turns the
-    /// evdev positions get before rendering - needed when the desktop
-    /// shows the panel rotated (e.g. GNOME portrait on a landscape
-    /// touchscreen)
+    /// Display rotation of the surface's presentation: quarter turns
+    /// the evdev positions get before rendering on the GTK canvas
+    /// (--gui) - needed when the desktop shows the panel rotated
+    /// (e.g. GNOME portrait on a landscape touchscreen). Also
+    /// published in the snapshot on headless modes so interface
+    /// clients can convert display coordinates to panel-native mm.
     #[arg(long, value_name = "0|90|180|270")]
     display_rotation: Option<DisplayRotation>,
     /// Canvas background opacity for the GTK window (--gui) in percent:
@@ -391,6 +393,7 @@ fn main() -> Result<()> {
             detection_config(completion()?)?,
             device_profiles,
             cli.record.as_deref(),
+            cli.display_rotation.unwrap_or_default(),
         );
     }
     if cli.train {
@@ -426,6 +429,7 @@ fn main() -> Result<()> {
                 interfaces()?,
                 detection_config(completion()?)?,
                 device_profiles,
+                cli.display_rotation.unwrap_or_default(),
             ),
             None => modes::run_live(
                 &path,
@@ -433,6 +437,7 @@ fn main() -> Result<()> {
                 interfaces()?,
                 detection_config(completion()?)?,
                 device_profiles,
+                cli.display_rotation.unwrap_or_default(),
             ),
         };
     }

@@ -14,6 +14,7 @@ use tangible_objects_model::DeadZoneHit;
 use tangible_objects_model::DeadZoneName;
 use tangible_objects_model::DeadZones;
 use tangible_objects_model::FieldCount;
+use tangible_objects_model::FieldPolicy;
 use tangible_objects_model::FieldSet;
 use tangible_objects_model::FieldSetCount;
 use tangible_objects_model::FieldSetName;
@@ -54,6 +55,7 @@ use tracing::warn;
 
 use super::EngineEvent;
 use super::EngineFrame;
+use super::FieldCellStats;
 use super::FieldTracker;
 use super::GestureTracker;
 use super::RemovedRegistrations;
@@ -786,6 +788,47 @@ impl Engine {
         self.fields.remove_set(name)
     }
 
+    /// Renames a field set - the name is the set's identity, so the
+    /// tracker and its owner record re-key together. Propagates the
+    /// `DuplicateFieldSet` rejection; `Ok(false)` when `name` does
+    /// not exist or already equals `new_name`.
+    pub fn rename_field_set(
+        &mut self,
+        name: &FieldSetName,
+        new_name: FieldSetName,
+    ) -> Result<bool, RegistrationError> {
+        if *name == new_name {
+            return Ok(false);
+        }
+        if self
+            .fields
+            .sets()
+            .iter()
+            .any(|existing| existing.name == new_name)
+        {
+            return Err(RegistrationError::DuplicateFieldSet(new_name));
+        }
+        let renamed = self.fields.rename_set(name, new_name.clone());
+        if renamed && let Some(owner) = self.field_set_owners.remove(name) {
+            self.field_set_owners.insert(new_name, owner);
+        }
+        Ok(renamed)
+    }
+
+    /// Changes a field set's contact handling at runtime
+    /// (`SetFieldSetPolicy` command) - the policy plus the `suppress`
+    /// flag under it; `passthrough` wins over `suppress = true` the
+    /// way registration normalizes it. Returns `false` when no set
+    /// with `name` is registered.
+    pub fn set_field_set_policy(
+        &mut self,
+        name: &FieldSetName,
+        policy: FieldPolicy,
+        suppress: bool,
+    ) -> bool {
+        self.fields.set_policy(name, policy, suppress)
+    }
+
     /// Loads the startup dead-zone set (runtime-store reload).
     pub fn set_dead_zones(&mut self, zones: Vec<DeadZone>) {
         self.dead_zones = zones.into();
@@ -890,6 +933,27 @@ impl Engine {
         self.fields.occupied_count().into()
     }
 
+    /// Confirmed-occupied fields of the named set - the per-set
+    /// slice of [`Self::occupied_field_count`] for the field-sets
+    /// card's occupancy cells.
+    pub fn field_set_occupied_count(&self, name: &FieldSetName) -> FieldCount {
+        self.fields.occupied_count_of(name).into()
+    }
+
+    /// Fields of the named set holding a raw contact right now -
+    /// the undebounced slice of [`Self::field_set_occupied_count`]
+    /// for the card's occupancy meter so short taps stay visible.
+    pub fn field_set_pending_count(&self, name: &FieldSetName) -> FieldCount {
+        self.fields.pending_count_of(name).into()
+    }
+
+    /// Per-field live counters for the GUI overlay - instantaneous
+    /// occupancy, cumulative action totals and last-activity
+    /// timestamps across every loaded set's fields.
+    pub fn field_cell_stats(&self) -> Vec<FieldCellStats> {
+        self.fields.cell_stats()
+    }
+
     /// Total occupancy fields across all loaded sets.
     pub fn field_count(&self) -> FieldCount {
         self.fields.field_count().into()
@@ -904,6 +968,13 @@ impl Engine {
     /// proxy's suppression set in `--filter` mode.
     pub fn field_suppressed_slots(&self, touches: TouchSet<'_>) -> SlotSet {
         self.fields.suppressed_slots(touches)
+    }
+
+    /// Slots inside fields of `passthrough`-policy sets - they bypass
+    /// intervention and reach the OS unfiltered; the count feeds the
+    /// Sankey's "field direct" flow.
+    pub fn field_passthrough_slots(&self, touches: TouchSet<'_>) -> SlotSet {
+        self.fields.passthrough_slots(touches)
     }
 
     /// Slots bound to tracked tangibles - the contacts the filter proxy
@@ -1249,6 +1320,11 @@ impl Engine {
             "frame processed"
         );
         let field_suppressed = self.fields.suppressed_slots((&touches).into()).len().into();
+        let field_passthrough = self
+            .fields
+            .passthrough_slots((&touches).into())
+            .len()
+            .into();
         Some(EngineFrame {
             matches,
             touches,
@@ -1260,6 +1336,7 @@ impl Engine {
             edge_filtered: self.edge_filtered,
             dead_zone_filtered: self.dead_zone_filtered,
             field_suppressed,
+            field_passthrough,
             dead_zone_hits,
             spell_matches,
             gesture_slots: self.gestures.gesture_slots(std::time::Instant::now()),
