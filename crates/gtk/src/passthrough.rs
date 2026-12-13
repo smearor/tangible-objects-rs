@@ -70,7 +70,10 @@ struct RegionInputs {
     dead_zones: Vec<DeadZone>,
     /// Registered field sets - `suppress`ed fields stay inside the
     /// region so the overlay swallows their contacts (same contract
-    /// as dead zones).
+    /// as dead zones). `passthrough`-policy sets never enter the
+    /// region: their contacts belong to the app beneath the overlay,
+    /// which is exactly what falling through accomplishes
+    /// (FIELD_SET_PASSTHROUGH.md).
     field_sets: Vec<FieldSet>,
     /// mm→px calibration for the dead-zone circles.
     calibration: Option<Calibration>,
@@ -606,7 +609,9 @@ fn union_dead_zones(
 /// `FieldStage` drops contacts on suppressed fields, so the overlay
 /// must swallow them before they fall through - identical to the
 /// dead-zone contract. Sets without `suppress` are informational only
-/// and keep their area click-through.
+/// and keep their area click-through; `passthrough`-policy sets keep
+/// it deliberately - their contacts belong to the app beneath
+/// (FIELD_SET_PASSTHROUGH.md).
 fn union_suppressed_fields(
     region: &Region,
     board: &FloatingBoard,

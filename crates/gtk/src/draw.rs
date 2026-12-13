@@ -1,10 +1,9 @@
 //! Cairo drawing - the surface scene per mode (live figures /
 //! training capture) plus the frame chrome.
 
-use std::sync::Arc;
-use std::sync::Mutex;
-use std::time::Instant;
-
+use cairo::FontSlant;
+use cairo::FontWeight;
+use cairo::LineCap;
 use i18n_embed_fl::fl;
 use smearor_commons_color::Alpha;
 use smearor_commons_color::Color;
@@ -22,14 +21,25 @@ use smearor_commons_geometry::Vec2;
 use smearor_commons_layout::Seat;
 use smearor_commons_layout::TableAnchor;
 use smearor_commons_layout::TableSide;
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::f64::consts::FRAC_PI_2;
+use std::f64::consts::PI;
+use std::sync::Arc;
+use std::sync::Mutex;
+use std::time::Instant;
 use tangible_objects_model::Calibration;
+use tangible_objects_model::CircleShape;
 use tangible_objects_model::DisplayRotation;
+use tangible_objects_model::Field;
 use tangible_objects_model::FieldSet;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::PatternMatch;
 use tangible_objects_model::PhysicalShape;
+use tangible_objects_model::PolygonShape;
 use tangible_objects_model::REFERENCE_EXTENT_MM;
 use tangible_objects_model::Region;
+use tangible_objects_model::Shape;
 use tangible_objects_model::Spell;
 use tangible_objects_model::SpellArming;
 use tangible_objects_model::SpellCandidate;
@@ -143,7 +153,7 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
         draw_edge_margin(cr, s.edge_margin, &cal, &to_screen);
     }
     if s.fields_visible {
-        draw_fields(cr, &s.field_sets, &to_screen);
+        draw_fields(cr, &s.field_sets, &to_screen, &to_radius);
     }
     if s.grid_visible {
         draw_grid(cr, &cal, &to_screen);
@@ -351,7 +361,7 @@ fn draw_spell_corridor(
         .collect();
     let half = corridor.as_f64() * factor;
     let color = figure_color((index as u32).into());
-    cr.set_line_cap(cairo::LineCap::Round);
+    cr.set_line_cap(LineCap::Round);
     // Corridor walls: one dashed polyline per side, offset along
     // the per-vertex normals.
     cr.set_dash(&[8.0, 5.0], 0.0);
@@ -733,12 +743,16 @@ fn draw_edge_margin(
     cr.set_dash(&[], 0.0);
 }
 
-/// Field-set overlay: a dashed, semi-transparent region per field -
-/// the occupancy cells the engine counts (suppressed in filter mode).
+/// Field-set overlay: a dashed, semi-transparent shape per field -
+/// the occupancy cells the engine counts. `suppress`-policy sets draw
+/// in the field color; `passthrough` sets get a contrasting color so
+/// the overlay distinguishes "contacts hidden" from "contacts let
+/// through" (FIELD_SET_PASSTHROUGH.md).
 fn draw_fields(
     cr: &cairo::Context,
     sets: &[FieldSet],
     to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+    to_radius: &impl Fn(Vec2<Millimeters>, Millimeters) -> Pixels,
 ) {
     for set in sets {
         // Disabled sets stay registered but inert - drawn faint so
@@ -748,38 +762,128 @@ fn draw_fields(
         } else {
             Alpha::new(0.3)
         };
+        let (fill, label) = if set.is_passthrough() {
+            (
+                SceneColor::PassthroughField,
+                SceneColor::PassthroughFieldLabel,
+            )
+        } else {
+            (SceneColor::Field, SceneColor::FieldLabel)
+        };
         for field in &set.fields {
-            let region = field_screen_region(set, field);
+            let shape = field_screen_shape(set, field);
+            let bounding = shape.bounding_region();
             let tl = to_screen(&Vec2::<Millimeters>::new(
-                region.x_min.as_f64(),
-                region.y_min.as_f64(),
-            ));
-            let br = to_screen(&Vec2::<Millimeters>::new(
-                region.x_max.as_f64(),
-                region.y_max.as_f64(),
+                bounding.x_min.as_f64(),
+                bounding.y_min.as_f64(),
             ));
 
-            SceneColor::Field.color().apply_alpha(cr, alpha * 0.08);
-            cr.rectangle(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
-            let _ = cr.fill();
+            cr.new_path();
+            trace_screen_shape(cr, &shape, to_screen, to_radius);
+            fill.color().apply_alpha(cr, alpha * 0.08);
+            let _ = cr.fill_preserve();
             cr.set_dash(&[6.0, 4.0], 0.0);
             cr.set_line_width(1.5);
-            SceneColor::Field.color().apply_alpha(cr, alpha * 0.6);
-            cr.rectangle(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+            fill.color().apply_alpha(cr, alpha * 0.6);
             let _ = cr.stroke();
             cr.set_dash(&[], 0.0);
 
             cr.set_font_size(11.0);
-            SceneColor::FieldLabel.color().apply_alpha(cr, alpha * 0.85);
+            label.color().apply_alpha(cr, alpha * 0.85);
             cr.move_to(tl.x + 4.0, tl.y + 14.0);
             let _ = cr.show_text(field.name.as_str());
         }
     }
 }
 
+/// Traces a screen-millimeter shape onto the cairo path - `Rect` as a
+/// rectangle, `Circle` as an arc, `Polygon` as a closed vertex chain.
+/// The `cynic` `Unknown` fallback (and any future variant) degrades
+/// to the bounding box.
+fn trace_screen_shape(
+    cr: &cairo::Context,
+    shape: &Shape,
+    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+    to_radius: &impl Fn(Vec2<Millimeters>, Millimeters) -> Pixels,
+) {
+    match shape {
+        Shape::Rect(region) => {
+            trace_screen_rect(cr, region, to_screen);
+        }
+        Shape::Circle(circle) => {
+            let center = to_screen(&circle.center);
+            let radius = to_radius(circle.center, circle.radius).as_f64();
+            cr.arc(center.x, center.y, radius, 0.0, 2.0 * PI);
+        }
+        Shape::Polygon(polygon) => {
+            for (index, point) in polygon.points.iter().enumerate() {
+                let screen = to_screen(point);
+                if index == 0 {
+                    cr.move_to(screen.x, screen.y);
+                } else {
+                    cr.line_to(screen.x, screen.y);
+                }
+            }
+            cr.close_path();
+        }
+        #[allow(unreachable_patterns)]
+        _ => trace_screen_rect(cr, &shape.bounding_region(), to_screen),
+    }
+}
+
+/// Traces a screen-millimeter region as a cairo rectangle.
+fn trace_screen_rect(
+    cr: &cairo::Context,
+    region: &Region,
+    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+) {
+    let tl = to_screen(&Vec2::<Millimeters>::new(
+        region.x_min.as_f64(),
+        region.y_min.as_f64(),
+    ));
+    let br = to_screen(&Vec2::<Millimeters>::new(
+        region.x_max.as_f64(),
+        region.y_max.as_f64(),
+    ));
+    cr.rectangle(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+}
+
+/// A field's shape resolved into screen-millimeter space - anchored
+/// sets carry local/normalized coordinates relative to their window.
+/// Rects resolve through [`field_screen_region`]; circle centers and
+/// polygon vertices map through the same anchor transform (the radius
+/// scales by the geometric mean - a defensive fallback, since a
+/// normalized anchor with a non-rect shape is rejected at
+/// registration).
+pub(crate) fn field_screen_shape(set: &FieldSet, field: &Field) -> Shape {
+    let Some(anchor) = &set.window else {
+        return field.shape.clone();
+    };
+    let width = anchor.width.map(|w| w.as_f64()).unwrap_or(1.0);
+    let height = anchor.height.map(|h| h.as_f64()).unwrap_or(1.0);
+    let x = anchor.x_offset.as_f64();
+    let y = anchor.y_offset.as_f64();
+    match &field.shape {
+        Shape::Rect(_) => Shape::Rect(field_screen_region(set, field)),
+        Shape::Circle(circle) => Shape::Circle(CircleShape {
+            center: Vec2::new(x + circle.center.x * width, y + circle.center.y * height),
+            radius: Millimeters::new(circle.radius.as_f64() * (width * height).sqrt()),
+        }),
+        Shape::Polygon(polygon) => Shape::Polygon(PolygonShape {
+            points: polygon
+                .points
+                .iter()
+                .map(|point| Vec2::new(x + point.x * width, y + point.y * height))
+                .collect(),
+        }),
+        #[allow(unreachable_patterns)]
+        shape => shape.clone(),
+    }
+}
+
 /// A field's region resolved into screen-millimeter space - anchored
 /// sets carry local/normalized regions relative to their window.
-pub(crate) fn field_screen_region(set: &FieldSet, field: &tangible_objects_model::Field) -> Region {
+pub(crate) fn field_screen_region(set: &FieldSet, field: &Field) -> Region {
     let bounding = field.shape.bounding_region();
     let Some(anchor) = &set.window else {
         return bounding;
@@ -965,7 +1069,7 @@ fn draw_ruler(
             let _ = cr.stroke();
             let _ = cr.save();
             cr.translate(canvas.x - 12.0, y + 4.0);
-            cr.rotate(-std::f64::consts::FRAC_PI_2);
+            cr.rotate(-FRAC_PI_2);
             let _ = cr.show_text(&format!("{mm} mm"));
             let _ = cr.restore();
         }
@@ -1112,14 +1216,13 @@ fn draw_positions(
     canvas: Vec2<Pixels>,
     to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
 ) {
-    cr.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Normal);
+    cr.select_font_face("Sans", FontSlant::Normal, FontWeight::Normal);
     cr.set_font_size(11.0);
 
     // Which match owns each contact - matched labels anchor on the
     // figure center so they clear the object.
-    let mut anchor_of: std::collections::HashMap<usize, Vec2<Pixels>> =
-        std::collections::HashMap::new();
-    let mut extent_of: std::collections::HashMap<usize, f64> = std::collections::HashMap::new();
+    let mut anchor_of: HashMap<usize, Vec2<Pixels>> = HashMap::new();
+    let mut extent_of: HashMap<usize, f64> = HashMap::new();
     for m in matches {
         let center = to_screen(&m.center);
         let extent = m
@@ -1312,7 +1415,7 @@ fn draw_live(
     let render_mode = live.render_mode;
     let canvas = live.canvas;
     // Collect matched indices.
-    let mut matched_indices: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut matched_indices: HashSet<usize> = HashSet::new();
     for m in matches {
         for &idx in &m.touch_indices {
             matched_indices.insert(idx);
@@ -1416,11 +1519,11 @@ fn draw_live(
                     continue;
                 };
                 color.apply_alpha(cr, alpha);
-                cr.arc(p.x, p.y, 14.0, 0.0, 2.0 * std::f64::consts::PI);
+                cr.arc(p.x, p.y, 14.0, 0.0, 2.0 * PI);
                 let _ = cr.fill();
                 SceneColor::White.color().apply(cr);
                 cr.set_line_width(2.0);
-                cr.arc(p.x, p.y, 14.0, 0.0, 2.0 * std::f64::consts::PI);
+                cr.arc(p.x, p.y, 14.0, 0.0, 2.0 * PI);
                 let _ = cr.stroke();
             }
         }
@@ -1447,7 +1550,7 @@ fn draw_live(
             cr.move_to(center.x, center.y);
             cr.line_to(mark_end.x, mark_end.y);
             let _ = cr.stroke();
-            cr.arc(mark_end.x, mark_end.y, 4.0, 0.0, 2.0 * std::f64::consts::PI);
+            cr.arc(mark_end.x, mark_end.y, 4.0, 0.0, 2.0 * PI);
             let _ = cr.fill();
         }
 
@@ -1456,7 +1559,7 @@ fn draw_live(
         let dir = outward_dir(center, canvas.half());
         let label = center + dir * (extent + 46.0);
         SceneColor::White.color().apply_alpha(cr, alpha);
-        cr.select_font_face("Sans", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+        cr.select_font_face("Sans", FontSlant::Normal, FontWeight::Bold);
         cr.set_font_size(22.0);
         draw_radial_text(cr, m.pattern_name.as_str(), label, canvas);
     }
@@ -1468,7 +1571,7 @@ fn draw_live(
         }
         let p = to_screen(&tp.pos);
         SceneColor::TouchDim.color().apply(cr);
-        cr.arc(p.x, p.y, 8.0, 0.0, 2.0 * std::f64::consts::PI);
+        cr.arc(p.x, p.y, 8.0, 0.0, 2.0 * PI);
         let _ = cr.fill();
     }
 }

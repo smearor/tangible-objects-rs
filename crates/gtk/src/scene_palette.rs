@@ -30,6 +30,11 @@ palette_definition! {
         Field => "field",
         /// Field name label.
         FieldLabel => "field-label",
+        /// Passthrough-policy field fill and outline
+        /// (FIELD_SET_PASSTHROUGH.md).
+        PassthroughField => "passthrough-field",
+        /// Passthrough field name label.
+        PassthroughFieldLabel => "passthrough-field-label",
         /// Seat marker fill/outline for seats without a profile color
         /// (virtual or profile-less seats).
         Seat => "seat",
@@ -74,6 +79,14 @@ pub static SCENE: LazyLock<Palette<SceneColor, f64>> = LazyLock::new(|| {
         .color(SceneColor::EdgeMargin, Color::<f64>::new(1.0, 0.35, 0.2))
         .color(SceneColor::Field, Color::<f64>::new(0.2, 0.8, 1.0))
         .color(SceneColor::FieldLabel, Color::<f64>::new(0.55, 0.9, 1.0))
+        .color(
+            SceneColor::PassthroughField,
+            Color::<f64>::new(0.3, 0.95, 0.5),
+        )
+        .color(
+            SceneColor::PassthroughFieldLabel,
+            Color::<f64>::new(0.6, 1.0, 0.65),
+        )
         .color(SceneColor::Seat, Color::<f64>::new(0.9, 0.7, 0.3))
         .color(SceneColor::SeatLabel, Color::<f64>::new(1.0, 0.85, 0.5))
         .color(SceneColor::Spell, Color::<f64>::new(0.8, 0.4, 1.0))
