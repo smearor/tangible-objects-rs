@@ -72,7 +72,8 @@ impl Stage for FieldStage {
     fn classify(&mut self, frame: &StageFrame<'_>) {
         let suppressed = frame.slots_where(|touch| {
             self.sets.iter().any(|set| {
-                set.suppress
+                set.enabled
+                    && set.suppress
                     && set
                         .fields
                         .iter()

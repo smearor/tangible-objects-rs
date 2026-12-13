@@ -17,6 +17,7 @@ use super::LegacyMode;
 use super::boundary::EmitBoundary;
 use super::edge_stage::EdgeStage;
 use super::field_stage::FieldStage;
+use super::passthrough_stage::PassthroughStage;
 use super::scope_changes::ScopeChanges;
 use super::stage::Stage;
 use super::stage_frame::ScopedMatches;
@@ -77,10 +78,15 @@ impl Pipeline {
     /// Syncs the field stage's sets - creates it lazily on first use.
     /// `suppress`-enabled field sets then suppress their contacts via
     /// the stage (replaces the daemon-side merge into the general
-    /// stage's matched set).
+    /// stage's matched set). A `passthrough`-policy set additionally
+    /// spawns the [`PassthroughStage`] marking slots that bypass
+    /// guarded withholding (FIELD_SET_PASSTHROUGH.md).
     pub fn set_field_sets(&mut self, sets: Vec<FieldSet>) {
         if !self.stages.has_field_stage() {
             self.stages.push(Box::new(FieldStage::new()));
+        }
+        if sets.iter().any(|set| set.is_passthrough()) && !self.stages.has_passthrough_stage() {
+            self.stages.push(Box::new(PassthroughStage::new()));
         }
         self.stages.set_field_sets(sets);
     }
@@ -222,7 +228,9 @@ impl Pipeline {
     ) -> Vec<InputEvent> {
         self.stages.classify(matched, touches);
         let union: SlotSet = matched.values().flatten().copied().collect();
-        self.emit.finish(&mut self.stages, &union, consumed)
+        let passthrough: SlotSet = self.stages.passthrough_slots().collect();
+        self.emit
+            .finish(&mut self.stages, &union, consumed, &passthrough)
     }
 
     /// Union of every stage's suppressed slots after the last
@@ -469,6 +477,95 @@ mod tests {
         assert!(out.iter().any(|e| e.value() == 500));
         assert!(out.iter().any(|e| e.value() == 501));
         assert!(out.iter().any(|e| e.value() == 502));
+    }
+
+    /// A passthrough field set covering the whole test area.
+    fn passthrough_set() -> FieldSet {
+        FieldSet {
+            name: "board".into(),
+            window: None,
+            stability: FrameCount::new(2),
+            suppress: false,
+            policy: FieldPolicy::Passthrough,
+            enabled: true,
+            fields: vec![Field {
+                name: "a1".into(),
+                shape: Region {
+                    x_min: Millimeters::new(0.0),
+                    y_min: Millimeters::new(0.0),
+                    x_max: Millimeters::new(1000.0),
+                    y_max: Millimeters::new(1000.0),
+                }
+                .into(),
+            }],
+        }
+    }
+
+    /// Synthetic contact position (mm) for stage classification.
+    fn touch(slot: u32, x: f64, y: f64) -> TouchPoint {
+        TouchPoint {
+            slot: TouchPointSlot::new(slot),
+            tracking_id: TrackingId::new(0),
+            pos: Vec2::new(x, y),
+        }
+    }
+
+    /// FIELD_SET_PASSTHROUGH: a contact inside a passthrough region
+    /// bypasses guarded withholding entirely - TRACKING_ID and
+    /// position emit on the very first frame.
+    #[test]
+    fn passthrough_contact_flows_without_holding() {
+        let mut pipeline = Pipeline::new(); // Guarded is the default
+        pipeline.set_field_sets(vec![passthrough_set()]);
+        contact_frame(&mut pipeline, 0, 7, 500);
+        let touches = [touch(0, 50.0, 50.0)];
+        let out = pipeline.finish(&SlotSet::default(), touches.as_slice().into());
+        assert!(out.iter().any(|e| e.value() == 7));
+        assert!(out.iter().any(|e| e.value() == 500));
+    }
+
+    /// FIELD_SET_PASSTHROUGH: a contact inside both a dead zone and a
+    /// passthrough region is still suppressed - safety-first
+    /// precedence (Dead Zone/Edge > Suppress > Passthrough).
+    #[test]
+    fn suppression_wins_over_passthrough_overlap() {
+        let mut pipeline = Pipeline::new();
+        pipeline.push_zone_stage(vec![Region {
+            x_min: Millimeters::new(0.0),
+            y_min: Millimeters::new(0.0),
+            x_max: Millimeters::new(1000.0),
+            y_max: Millimeters::new(1000.0),
+        }]);
+        pipeline.set_field_sets(vec![passthrough_set()]);
+        contact_frame(&mut pipeline, 0, 7, 500);
+        let touches = [touch(0, 50.0, 50.0)];
+        let out = pipeline.finish(&SlotSet::default(), touches.as_slice().into());
+        assert!(out.iter().all(|e| e.value() != 7 && e.value() != 500));
+    }
+
+    /// FIELD_SET_PASSTHROUGH: a withheld contact whose position lands
+    /// inside a passthrough region is released at the next frame -
+    /// the withheld events replay and the contact keeps flowing (app
+    /// registering its geometry late).
+    #[test]
+    fn held_contact_releases_when_passthrough_covers_it() {
+        let mut pipeline = Pipeline::new();
+        // Frame 1: no set registered yet - Guarded withholds.
+        contact_frame(&mut pipeline, 0, 7, 500);
+        let touches = [touch(0, 50.0, 50.0)];
+        let out = pipeline.finish(&SlotSet::default(), touches.as_slice().into());
+        assert!(out.iter().all(|e| e.value() != 7 && e.value() != 500));
+        // Frame 2: a passthrough set covering the contact registers -
+        // the withheld tap replays (TRACKING_ID + old position) and
+        // the new position flows through.
+        pipeline.set_field_sets(vec![passthrough_set()]);
+        for ev in [abs(ABS_MT_SLOT, 0), abs(ABS_MT_POSITION_X, 501), syn()] {
+            pipeline.push(ev);
+        }
+        let out = pipeline.finish(&SlotSet::default(), touches.as_slice().into());
+        assert!(out.iter().any(|e| e.value() == 7));
+        assert!(out.iter().any(|e| e.value() == 500));
+        assert!(out.iter().any(|e| e.value() == 501));
     }
 
     /// A clean tap produces exactly two device frames (down + up)

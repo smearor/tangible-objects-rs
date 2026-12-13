@@ -93,11 +93,16 @@ impl EmitBoundary {
     /// `consumed`: slots a spell consumed this frame (SPELLS.md) -
     /// their withheld events drop permanently instead of replaying
     /// the stroke onto the desktop on release.
+    /// `passthrough`: slots inside a `passthrough`-policy field set
+    /// (FIELD_SET_PASSTHROUGH.md) - they bypass guarded withholding
+    /// entirely: new contacts flow through from their first frame and
+    /// already-held ones are released (replayed) at this boundary.
     pub fn finish(
         &mut self,
         stages: &mut Stages,
         matched: &SlotSet,
         consumed: &SlotSet,
+        passthrough: &SlotSet,
     ) -> Vec<InputEvent> {
         let mode = stages.merged_mode();
         let stability_gate = stages.merged_gate();
@@ -144,6 +149,11 @@ impl EmitBoundary {
                 // die with it, never reaching the virtual device.
                 release.push(slot);
             } else if mode != FilterMode::Guarded || stages.was_suppressed(slot) {
+                release.push(slot);
+            } else if passthrough.contains(&slot) {
+                // A held contact inside a passthrough region graduates
+                // immediately - its withheld events replay below and
+                // the contact keeps flowing.
                 release.push(slot);
             } else if matched.contains(&slot) {
                 held.unmatched = FrameCount::new(0);
@@ -237,7 +247,12 @@ impl EmitBoundary {
                         let starts_contact = raw.code == ABS_MT_TRACKING_ID
                             && raw.value >= 0
                             && !self.emitted.contains(&slot);
-                        if self.held.contains_key(&slot) || starts_contact {
+                        // Passthrough contacts bypass withholding -
+                        // suppression above already took precedence
+                        // over any overlap with a suppress region.
+                        if !passthrough.contains(&slot)
+                            && (self.held.contains_key(&slot) || starts_contact)
+                        {
                             self.held.entry(slot).or_default().events.push(raw);
                             continue;
                         }

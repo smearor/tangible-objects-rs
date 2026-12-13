@@ -9,6 +9,7 @@ mod edge_stage;
 mod field_stage;
 mod filter_proxy;
 mod legacy_mode;
+mod passthrough_stage;
 mod pipeline;
 mod scope_changes;
 mod stage;

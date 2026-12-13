@@ -1109,6 +1109,31 @@ impl Engine {
                     .map(|(index, _)| index),
             );
         }
+        // FIELD_SET_PASSTHROUGH.md: contacts inside `passthrough`-policy
+        // field sets flow through the proxy unfiltered and must not
+        // form NEW matches - the same exclusion as exclusive spell
+        // zones. Occupancy tracking (below) still sees them.
+        let passthrough: Vec<&FieldSet> = self
+            .fields
+            .sets()
+            .iter()
+            .filter(|set| set.enabled && set.is_passthrough())
+            .collect();
+        if !passthrough.is_empty() {
+            reserved.extend(
+                touches
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, touch)| {
+                        passthrough.iter().any(|set| {
+                            set.fields
+                                .iter()
+                                .any(|field| set.field_contains(field, touch))
+                        })
+                    })
+                    .map(|(index, _)| index),
+            );
+        }
 
         // Pass 2: incumbent re-match on the genuinely matched slots only
         // (`match_set` excludes claimed pins - a wrong claim stays
@@ -2112,6 +2137,56 @@ mod tests {
         let frame = syn(&mut engine).expect("frame");
         assert_eq!(frame.touches.len(), 1);
         assert_eq!(frame.touches[0].slot, TouchPointSlot::new(1));
+    }
+
+    /// FIELD_SET_PASSTHROUGH: contacts inside a `passthrough`-policy
+    /// field set are reserved like spell-zone contacts - they never
+    /// form new matches - while occupancy tracking still sees them
+    /// (the `FieldTracker` is policy-independent).
+    #[test]
+    fn passthrough_slots_do_not_match_but_occupy() {
+        let mut engine = Engine::new(vec![triangle_pattern()]);
+        engine.set_fields(vec![FieldSet {
+            name: "board".into(),
+            window: None,
+            stability: FrameCount::new(2),
+            suppress: false,
+            policy: FieldPolicy::Passthrough,
+            enabled: true,
+            fields: vec![Field {
+                name: "a1".into(),
+                shape: Region {
+                    x_min: Millimeters::new(-1000.0),
+                    y_min: Millimeters::new(-1000.0),
+                    x_max: Millimeters::new(1000.0),
+                    y_max: Millimeters::new(1000.0),
+                }
+                .into(),
+            }],
+        }]);
+        // The triangle constellation lands inside the passthrough
+        // field - reserved, so it never matches.
+        contact(&mut engine, 0, 1, 0, 0);
+        contact(&mut engine, 1, 2, 50, 0);
+        contact(&mut engine, 2, 3, 0, 50);
+        let frame = syn(&mut engine).expect("frame");
+        assert!(frame.matches.is_empty());
+        assert!(
+            !frame
+                .events
+                .iter()
+                .any(|e| matches!(e, EngineEvent::TangibleAdded(_)))
+        );
+        // Second stable frame: the occupancy debounce commits -
+        // passthrough contacts still produce field events.
+        let frame = syn(&mut engine).expect("frame");
+        assert!(frame.matches.is_empty());
+        assert!(
+            frame
+                .events
+                .iter()
+                .any(|e| matches!(e, EngineEvent::FieldPlaced { .. }))
+        );
     }
 
     /// Lifting the last contact produces exactly one device frame

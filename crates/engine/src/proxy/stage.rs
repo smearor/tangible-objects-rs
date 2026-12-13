@@ -36,6 +36,13 @@ pub(crate) trait Stage {
     /// retraction.
     fn suppressed_slots(&self) -> Box<dyn Iterator<Item = TouchPointSlot> + '_>;
 
+    /// Slots inside a passthrough field set this frame - only the
+    /// passthrough stage reports any; the default satisfies all
+    /// suppression stages.
+    fn passthrough_slots(&self) -> Box<dyn Iterator<Item = TouchPointSlot> + '_> {
+        Box::new(std::iter::empty())
+    }
+
     /// The pattern scope this stage's `matched` set covers
     /// (EVENT_PIPELINE.md phase 4): `None` = the general stage for
     /// untagged patterns. Positional stages ignore `matched` entirely -
@@ -60,6 +67,12 @@ pub(crate) trait Stage {
 
     /// Marker for the field stage - the pipeline creates it lazily.
     fn is_field_stage(&self) -> bool {
+        false
+    }
+
+    /// Marker for the passthrough stage - the pipeline creates it
+    /// lazily when a `passthrough`-policy set arrives.
+    fn is_passthrough_stage(&self) -> bool {
         false
     }
 

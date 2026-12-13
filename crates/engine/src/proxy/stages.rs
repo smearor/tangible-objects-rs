@@ -72,6 +72,12 @@ impl Stages {
             .collect::<HashSet<_>>()
             .into_iter()
     }
+
+    /// Slots inside a passthrough field set this frame - only the
+    /// passthrough stage reports any.
+    pub fn passthrough_slots(&self) -> impl Iterator<Item = TouchPointSlot> + '_ {
+        self.iter().flat_map(|stage| stage.passthrough_slots())
+    }
 }
 
 // Mutation side - per-frame classification and slot lifecycle.
@@ -174,6 +180,11 @@ impl Stages {
     /// Whether a field stage is present.
     pub fn has_field_stage(&self) -> bool {
         self.iter().any(|stage| stage.is_field_stage())
+    }
+
+    /// Whether a passthrough stage is present.
+    pub fn has_passthrough_stage(&self) -> bool {
+        self.iter().any(|stage| stage.is_passthrough_stage())
     }
 }
 
