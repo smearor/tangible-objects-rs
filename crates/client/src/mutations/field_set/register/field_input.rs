@@ -4,8 +4,11 @@ use cynic::InputObject;
 use smearor_commons_geometry::Millimeters;
 use tangible_objects_model::FieldName;
 
+use super::shape_input::ShapeInput;
+
 /// The `FieldInput` input object - a flat-named occupancy cell with
-/// millimeter bounds.
+/// millimeter bounds plus an optional precise `shape` (when `null`
+/// the flat rect is the hit-test geometry).
 #[derive(InputObject)]
 #[cynic(
     graphql_type = "FieldInput",
@@ -24,4 +27,6 @@ pub(crate) struct FieldInput {
     pub x_max: Millimeters,
     /// Upper y bound.
     pub y_max: Millimeters,
+    /// Precise hit-test geometry; `null` = the flat rect above.
+    pub shape: Option<ShapeInput>,
 }

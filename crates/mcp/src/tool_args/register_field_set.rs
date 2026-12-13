@@ -9,8 +9,9 @@ use tangible_objects_model::Owner;
 /// in the same shape as `--fields` files.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct RegisterFieldSetArgs {
-    /// Field set as TOML (`name`, optional `stability`/`[window]`,
-    /// `[[fields]]` cells).
+    /// Field set as TOML (`name`, optional `stability`/`[window]`/
+    /// `policy`/`suppress`, `[[fields]]` cells with `x_min..`/`center`+
+    /// `radius`/`points` shapes).
     pub toml: String,
     /// Optional owner/application name.
     pub owner: Option<Owner>,

@@ -59,6 +59,20 @@ enum AnalysisMode {
 }
 
 """
+Circle geometry input.
+"""
+input CircleInput {
+	"""
+	Center point.
+	"""
+	center: PointInput!
+	"""
+	Radius in millimeters.
+	"""
+	radius: Millimeters!
+}
+
+"""
 A circular [`crate::Shape`]: center point and radius in the set's
 coordinate space (millimeters).
 
@@ -515,7 +529,10 @@ type Field {
 }
 
 """
-One occupancy cell.
+One occupancy cell. `shape` (when given) wins over the flat
+rectangle bounds, which stay required so existing clients are
+unaffected; non-rectangular registrants carry the bounding box
+flat plus the precise shape (FIELD_SET_PASSTHROUGH.md).
 """
 input FieldInput {
 	"""
@@ -539,6 +556,10 @@ input FieldInput {
 	Upper y bound.
 	"""
 	yMax: Millimeters!
+	"""
+	Precise hit-test geometry; `null` = the flat rect above.
+	"""
+	shape: ShapeInput
 }
 
 scalar FieldName
@@ -1017,6 +1038,30 @@ type Point {
 }
 
 """
+Input for a point in millimeters.
+"""
+input PointInput {
+	"""
+	X coordinate.
+	"""
+	x: Millimeters!
+	"""
+	Y coordinate.
+	"""
+	y: Millimeters!
+}
+
+"""
+Polygon geometry input.
+"""
+input PolygonInput {
+	"""
+	Vertex ring; the last vertex connects back to the first.
+	"""
+	points: [PointInput!]!
+}
+
+"""
 A polygonal [`crate::Shape`]: a vertex ring in the set's coordinate
 space (millimeters).
 
@@ -1407,6 +1452,12 @@ input RegisterFieldSetInput {
 	`null`/`false` = occupancy is informational only.
 	"""
 	suppress: Boolean
+	"""
+	Contact policy; `null` = `suppress` (today's pipeline),
+	`PASSTHROUGH` lets contacts flow through unfiltered
+	(FIELD_SET_PASSTHROUGH.md).
+	"""
+	policy: FieldPolicy
 	"""
 	The cells.
 	"""
@@ -1945,6 +1996,24 @@ In GraphQL the shape is a union (`Shape`); the `region` field on
 compatibility.
 """
 union Shape = Region | CircleShape | PolygonShape
+
+"""
+A field's hit-test geometry - exactly one member.
+"""
+input ShapeInput @oneOf {
+	"""
+	Axis-aligned bounding box (the classic field shape).
+	"""
+	rect: RegionInput
+	"""
+	Circle (center + radius in millimeters).
+	"""
+	circle: CircleInput
+	"""
+	Polygon (implicitly closed vertex ring in millimeters).
+	"""
+	polygon: PolygonInput
+}
 
 scalar SmoothingAlpha
 
@@ -2521,6 +2590,10 @@ directive @deprecated(reason: String = "No longer supported") on FIELD_DEFINITIO
 Directs the executor to include this field or fragment only when the `if` argument is true.
 """
 directive @include(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+"""
+Indicates that an Input Object is a OneOf Input Object (and thus requires exactly one of its field be provided)
+"""
+directive @oneOf on INPUT_OBJECT
 """
 Directs the executor to skip this field or fragment when the `if` argument is true.
 """

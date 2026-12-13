@@ -429,4 +429,53 @@ mod tests {
         assert!(set.is_passthrough());
         Ok(())
     }
+
+    /// Interface roundtrip: `fields.d` persists in the new format -
+    /// serialize a mixed-shape passthrough set and parse it back
+    /// (FIELD_SET_PASSTHROUGH phase 3).
+    #[test]
+    fn shapes_and_policy_toml_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+        let set = parse(
+            r#"
+            name = "board"
+            policy = "passthrough"
+            [[fields]]
+            name = "cell"
+            x_min = 0.0
+            y_min = 0.0
+            x_max = 100.0
+            y_max = 80.0
+            [[fields]]
+            name = "pad"
+            center = { x = 100.0, y = 140.0 }
+            radius = 40.0
+            [[fields]]
+            name = "tri"
+            points = [[0.0, 0.0], [200.0, 0.0], [200.0, 80.0]]
+            "#,
+        )?;
+        assert!(set.is_passthrough());
+        assert!(set.is_valid());
+        let serialized = toml::to_string(&set)?;
+        let reparsed: FieldSet = toml::from_str(&serialized)?;
+        assert!(reparsed.is_passthrough());
+        assert_eq!(reparsed.fields.len(), 3);
+        assert!(reparsed.is_valid());
+        // old files without `policy`/`shape` keys still load (serde
+        // defaults + untagged rect shape)
+        let legacy = parse(
+            r#"
+            name = "legacy"
+            [[fields]]
+            name = "cell"
+            x_min = 0.0
+            y_min = 0.0
+            x_max = 100.0
+            y_max = 80.0
+            "#,
+        )?;
+        assert!(!legacy.is_passthrough());
+        assert!(legacy.is_valid());
+        Ok(())
+    }
 }

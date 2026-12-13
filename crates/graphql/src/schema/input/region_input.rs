@@ -28,3 +28,16 @@ impl From<&RegionInput> for Region {
         }
     }
 }
+
+#[cfg(test)]
+impl RegionInput {
+    /// Test-only constructor for sibling input modules' tests.
+    pub(crate) fn test_rect(x_min: f64, y_min: f64, x_max: f64, y_max: f64) -> Self {
+        Self {
+            x_min: Millimeters(x_min),
+            y_min: Millimeters(y_min),
+            x_max: Millimeters(x_max),
+            y_max: Millimeters(y_max),
+        }
+    }
+}

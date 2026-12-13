@@ -4,12 +4,14 @@
 
 mod add_seat_input;
 mod field_input;
+mod point_input;
 mod region_input;
 mod register_dead_zone_input;
 mod register_field_set_input;
 mod register_hand_input;
 mod register_pattern_input;
 mod register_spell_input;
+mod shape_input;
 mod spell_arming_input;
 mod update_seat_input;
 mod window_input;

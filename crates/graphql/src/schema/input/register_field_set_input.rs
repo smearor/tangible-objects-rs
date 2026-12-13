@@ -24,6 +24,10 @@ pub(crate) struct RegisterFieldSetInput {
     /// Whether contacts inside these fields are suppressed from the OS;
     /// `null`/`false` = occupancy is informational only.
     suppress: Option<bool>,
+    /// Contact policy; `null` = `suppress` (today's pipeline),
+    /// `PASSTHROUGH` lets contacts flow through unfiltered
+    /// (FIELD_SET_PASSTHROUGH.md).
+    policy: Option<FieldPolicy>,
     /// The cells.
     fields: Vec<FieldInput>,
 }
@@ -36,11 +40,37 @@ impl From<&RegisterFieldSetInput> for FieldSet {
             window: input.window.as_ref().map(WindowAnchor::from),
             stability: input.stability.unwrap_or_else(default_stability),
             suppress: input.suppress.unwrap_or(false),
-            // Phase 3 adds `policy` to the wire input - until then
-            // registrations stay on the suppress pipeline.
-            policy: FieldPolicy::default(),
+            policy: input.policy.unwrap_or_default(),
             enabled: true,
             fields: input.fields.iter().map(Field::from).collect(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RegisterFieldSetInput;
+    use tangible_objects_model::FieldPolicy;
+    use tangible_objects_model::FieldSet;
+    use tangible_objects_model::FieldSetName;
+
+    fn input(policy: Option<FieldPolicy>) -> RegisterFieldSetInput {
+        RegisterFieldSetInput {
+            name: FieldSetName::from("set"),
+            stability: None,
+            window: None,
+            suppress: None,
+            policy,
+            fields: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn policy_defaults_and_overrides() {
+        assert_eq!(FieldSet::from(&input(None)).policy, FieldPolicy::Suppress);
+        assert_eq!(
+            FieldSet::from(&input(Some(FieldPolicy::Passthrough))).policy,
+            FieldPolicy::Passthrough
+        );
     }
 }
