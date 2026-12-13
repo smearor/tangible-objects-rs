@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["name","xMax","xMin","yMax","yMin"]};
+window.SIDEBAR_ITEMS = {"struct":["name","shape","xMax","xMin","yMax","yMin"]};

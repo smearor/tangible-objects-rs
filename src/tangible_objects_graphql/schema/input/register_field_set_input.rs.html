@@ -2,43 +2,76 @@
 <a href=#2 id=2 data-nosnippet>2</a>//! wire DTO of [`FieldSet`].
 <a href=#3 id=3 data-nosnippet>3</a>
 <a href=#4 id=4 data-nosnippet>4</a></span><span class="kw">use </span>tangible_objects_model::Field;
-<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>tangible_objects_model::FieldSet;
-<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>tangible_objects_model::FieldSetName;
-<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>tangible_objects_model::FrameCount;
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>tangible_objects_model::WindowAnchor;
-<a href=#9 id=9 data-nosnippet>9</a>
-<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">super</span>::field_input::FieldInput;
-<a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">super</span>::window_input::WindowInput;
-<a href=#12 id=12 data-nosnippet>12</a>
-<a href=#13 id=13 data-nosnippet>13</a><span class="doccomment">/// Input for `registerFieldSet`.
-<a href=#14 id=14 data-nosnippet>14</a></span><span class="attr">#[derive(async_graphql::InputObject)]
-<a href=#15 id=15 data-nosnippet>15</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>RegisterFieldSetInput {
-<a href=#16 id=16 data-nosnippet>16</a>    <span class="doccomment">/// Set name (namespace for its fields).
-<a href=#17 id=17 data-nosnippet>17</a>    </span>name: FieldSetName,
-<a href=#18 id=18 data-nosnippet>18</a>    <span class="doccomment">/// Debounce stability in frames; `null` = default 2.
-<a href=#19 id=19 data-nosnippet>19</a>    </span>stability: <span class="prelude-ty">Option</span>&lt;FrameCount&gt;,
-<a href=#20 id=20 data-nosnippet>20</a>    <span class="doccomment">/// Optional window anchor.
-<a href=#21 id=21 data-nosnippet>21</a>    </span>window: <span class="prelude-ty">Option</span>&lt;WindowInput&gt;,
-<a href=#22 id=22 data-nosnippet>22</a>    <span class="doccomment">/// Whether contacts inside these fields are suppressed from the OS;
-<a href=#23 id=23 data-nosnippet>23</a>    /// `null`/`false` = occupancy is informational only.
-<a href=#24 id=24 data-nosnippet>24</a>    </span>suppress: <span class="prelude-ty">Option</span>&lt;bool&gt;,
-<a href=#25 id=25 data-nosnippet>25</a>    <span class="doccomment">/// The cells.
-<a href=#26 id=26 data-nosnippet>26</a>    </span>fields: Vec&lt;FieldInput&gt;,
-<a href=#27 id=27 data-nosnippet>27</a>}
-<a href=#28 id=28 data-nosnippet>28</a>
-<a href=#29 id=29 data-nosnippet>29</a><span class="kw">impl </span>From&lt;<span class="kw-2">&amp;</span>RegisterFieldSetInput&gt; <span class="kw">for </span>FieldSet {
-<a href=#30 id=30 data-nosnippet>30</a>    <span class="doccomment">/// Projects the wire input into the domain field set.
-<a href=#31 id=31 data-nosnippet>31</a>    </span><span class="kw">fn </span>from(input: <span class="kw-2">&amp;</span>RegisterFieldSetInput) -&gt; <span class="self">Self </span>{
-<a href=#32 id=32 data-nosnippet>32</a>        <span class="self">Self </span>{
-<a href=#33 id=33 data-nosnippet>33</a>            name: input.name.clone(),
-<a href=#34 id=34 data-nosnippet>34</a>            window: input.window.as_ref().map(WindowAnchor::from),
-<a href=#35 id=35 data-nosnippet>35</a>            stability: input
-<a href=#36 id=36 data-nosnippet>36</a>                .stability
-<a href=#37 id=37 data-nosnippet>37</a>                .unwrap_or_else(tangible_objects_model::default_stability),
-<a href=#38 id=38 data-nosnippet>38</a>            suppress: input.suppress.unwrap_or(<span class="bool-val">false</span>),
-<a href=#39 id=39 data-nosnippet>39</a>            enabled: <span class="bool-val">true</span>,
-<a href=#40 id=40 data-nosnippet>40</a>            fields: input.fields.iter().map(Field::from).collect(),
-<a href=#41 id=41 data-nosnippet>41</a>        }
-<a href=#42 id=42 data-nosnippet>42</a>    }
-<a href=#43 id=43 data-nosnippet>43</a>}
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>tangible_objects_model::FieldPolicy;
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>tangible_objects_model::FieldSet;
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>tangible_objects_model::FieldSetName;
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>tangible_objects_model::FrameCount;
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span>tangible_objects_model::WindowAnchor;
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span>tangible_objects_model::default_stability;
+<a href=#11 id=11 data-nosnippet>11</a>
+<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span><span class="kw">super</span>::field_input::FieldInput;
+<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">super</span>::window_input::WindowInput;
+<a href=#14 id=14 data-nosnippet>14</a>
+<a href=#15 id=15 data-nosnippet>15</a><span class="doccomment">/// Input for `registerFieldSet`.
+<a href=#16 id=16 data-nosnippet>16</a></span><span class="attr">#[derive(async_graphql::InputObject)]
+<a href=#17 id=17 data-nosnippet>17</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">struct </span>RegisterFieldSetInput {
+<a href=#18 id=18 data-nosnippet>18</a>    <span class="doccomment">/// Set name (namespace for its fields).
+<a href=#19 id=19 data-nosnippet>19</a>    </span>name: FieldSetName,
+<a href=#20 id=20 data-nosnippet>20</a>    <span class="doccomment">/// Debounce stability in frames; `null` = default 2.
+<a href=#21 id=21 data-nosnippet>21</a>    </span>stability: <span class="prelude-ty">Option</span>&lt;FrameCount&gt;,
+<a href=#22 id=22 data-nosnippet>22</a>    <span class="doccomment">/// Optional window anchor.
+<a href=#23 id=23 data-nosnippet>23</a>    </span>window: <span class="prelude-ty">Option</span>&lt;WindowInput&gt;,
+<a href=#24 id=24 data-nosnippet>24</a>    <span class="doccomment">/// Whether contacts inside these fields are suppressed from the OS;
+<a href=#25 id=25 data-nosnippet>25</a>    /// `null`/`false` = occupancy is informational only.
+<a href=#26 id=26 data-nosnippet>26</a>    </span>suppress: <span class="prelude-ty">Option</span>&lt;bool&gt;,
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="doccomment">/// Contact policy; `null` = `suppress` (today's pipeline),
+<a href=#28 id=28 data-nosnippet>28</a>    /// `PASSTHROUGH` lets contacts flow through unfiltered
+<a href=#29 id=29 data-nosnippet>29</a>    /// (FIELD_SET_PASSTHROUGH.md).
+<a href=#30 id=30 data-nosnippet>30</a>    </span>policy: <span class="prelude-ty">Option</span>&lt;FieldPolicy&gt;,
+<a href=#31 id=31 data-nosnippet>31</a>    <span class="doccomment">/// The cells.
+<a href=#32 id=32 data-nosnippet>32</a>    </span>fields: Vec&lt;FieldInput&gt;,
+<a href=#33 id=33 data-nosnippet>33</a>}
+<a href=#34 id=34 data-nosnippet>34</a>
+<a href=#35 id=35 data-nosnippet>35</a><span class="kw">impl </span>From&lt;<span class="kw-2">&amp;</span>RegisterFieldSetInput&gt; <span class="kw">for </span>FieldSet {
+<a href=#36 id=36 data-nosnippet>36</a>    <span class="doccomment">/// Projects the wire input into the domain field set.
+<a href=#37 id=37 data-nosnippet>37</a>    </span><span class="kw">fn </span>from(input: <span class="kw-2">&amp;</span>RegisterFieldSetInput) -&gt; <span class="self">Self </span>{
+<a href=#38 id=38 data-nosnippet>38</a>        <span class="self">Self </span>{
+<a href=#39 id=39 data-nosnippet>39</a>            name: input.name.clone(),
+<a href=#40 id=40 data-nosnippet>40</a>            window: input.window.as_ref().map(WindowAnchor::from),
+<a href=#41 id=41 data-nosnippet>41</a>            stability: input.stability.unwrap_or_else(default_stability),
+<a href=#42 id=42 data-nosnippet>42</a>            suppress: input.suppress.unwrap_or(<span class="bool-val">false</span>),
+<a href=#43 id=43 data-nosnippet>43</a>            policy: input.policy.unwrap_or_default(),
+<a href=#44 id=44 data-nosnippet>44</a>            enabled: <span class="bool-val">true</span>,
+<a href=#45 id=45 data-nosnippet>45</a>            fields: input.fields.iter().map(Field::from).collect(),
+<a href=#46 id=46 data-nosnippet>46</a>        }
+<a href=#47 id=47 data-nosnippet>47</a>    }
+<a href=#48 id=48 data-nosnippet>48</a>}
+<a href=#49 id=49 data-nosnippet>49</a>
+<a href=#50 id=50 data-nosnippet>50</a><span class="attr">#[cfg(test)]
+<a href=#51 id=51 data-nosnippet>51</a></span><span class="kw">mod </span>tests {
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">use </span><span class="kw">super</span>::RegisterFieldSetInput;
+<a href=#53 id=53 data-nosnippet>53</a>    <span class="kw">use </span>tangible_objects_model::FieldPolicy;
+<a href=#54 id=54 data-nosnippet>54</a>    <span class="kw">use </span>tangible_objects_model::FieldSet;
+<a href=#55 id=55 data-nosnippet>55</a>    <span class="kw">use </span>tangible_objects_model::FieldSetName;
+<a href=#56 id=56 data-nosnippet>56</a>
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">fn </span>input(policy: <span class="prelude-ty">Option</span>&lt;FieldPolicy&gt;) -&gt; RegisterFieldSetInput {
+<a href=#58 id=58 data-nosnippet>58</a>        RegisterFieldSetInput {
+<a href=#59 id=59 data-nosnippet>59</a>            name: FieldSetName::from(<span class="string">"set"</span>),
+<a href=#60 id=60 data-nosnippet>60</a>            stability: <span class="prelude-val">None</span>,
+<a href=#61 id=61 data-nosnippet>61</a>            window: <span class="prelude-val">None</span>,
+<a href=#62 id=62 data-nosnippet>62</a>            suppress: <span class="prelude-val">None</span>,
+<a href=#63 id=63 data-nosnippet>63</a>            policy,
+<a href=#64 id=64 data-nosnippet>64</a>            fields: Vec::new(),
+<a href=#65 id=65 data-nosnippet>65</a>        }
+<a href=#66 id=66 data-nosnippet>66</a>    }
+<a href=#67 id=67 data-nosnippet>67</a>
+<a href=#68 id=68 data-nosnippet>68</a>    <span class="attr">#[test]
+<a href=#69 id=69 data-nosnippet>69</a>    </span><span class="kw">fn </span>policy_defaults_and_overrides() {
+<a href=#70 id=70 data-nosnippet>70</a>        <span class="macro">assert_eq!</span>(FieldSet::from(<span class="kw-2">&amp;</span>input(<span class="prelude-val">None</span>)).policy, FieldPolicy::Suppress);
+<a href=#71 id=71 data-nosnippet>71</a>        <span class="macro">assert_eq!</span>(
+<a href=#72 id=72 data-nosnippet>72</a>            FieldSet::from(<span class="kw-2">&amp;</span>input(<span class="prelude-val">Some</span>(FieldPolicy::Passthrough))).policy,
+<a href=#73 id=73 data-nosnippet>73</a>            FieldPolicy::Passthrough
+<a href=#74 id=74 data-nosnippet>74</a>        );
+<a href=#75 id=75 data-nosnippet>75</a>    }
+<a href=#76 id=76 data-nosnippet>76</a>}
 </code></pre></div></section></main></body></html>
