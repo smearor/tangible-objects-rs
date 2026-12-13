@@ -47,6 +47,7 @@ impl From<RegistrationError> for RegistrationRejected {
                     region: *region,
                 }),
             ),
+            RegistrationError::InvalidFieldShape(_, _) => (RejectionKind::InvalidFieldShape, None),
             RegistrationError::DuplicateFieldSet(_) => (RejectionKind::DuplicateFieldSet, None),
             RegistrationError::DuplicateDeadZone(_) => (RejectionKind::DuplicateDeadZone, None),
             RegistrationError::SpellZoneOverlapsField(_, _) => {

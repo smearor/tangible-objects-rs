@@ -44,15 +44,21 @@ impl From<&FieldSet> for RegisterFieldSetInput {
                 height: w.height,
             }),
             suppress: Some(set.suppress),
+            // FIELD_SET_PASSTHROUGH phase 3: the wire input is still
+            // rect-only - non-rectangular shapes travel as their
+            // bounding box until `FieldInput` carries `shape`.
             fields: set
                 .fields
                 .iter()
-                .map(|f| FieldInput {
-                    name: f.name.clone(),
-                    x_min: f.region.x_min,
-                    y_min: f.region.y_min,
-                    x_max: f.region.x_max,
-                    y_max: f.region.y_max,
+                .map(|f| {
+                    let bounding = f.shape.bounding_region();
+                    FieldInput {
+                        name: f.name.clone(),
+                        x_min: bounding.x_min,
+                        y_min: bounding.y_min,
+                        x_max: bounding.x_max,
+                        y_max: bounding.y_max,
+                    }
                 })
                 .collect(),
         }

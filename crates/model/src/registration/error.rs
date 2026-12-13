@@ -33,6 +33,11 @@ pub enum RegistrationError {
     /// logs and responses.
     #[error("field set '{0}' has overlapping fields: '{1}' overlaps '{2}' (overlap: {3})")]
     FieldsOverlap(FieldSetName, FieldName, FieldName, Region),
+    /// A field's shape is unusable: a non-positive circle radius, a
+    /// degenerate or self-intersecting polygon, or a non-rectangular
+    /// shape under a normalized window anchor (FIELD_SET_PASSTHROUGH.md).
+    #[error("field set '{0}' has an invalid field: '{1}'")]
+    InvalidFieldShape(FieldSetName, FieldName),
     /// A field set with this name is already registered.
     #[error("field set '{0}' already registered")]
     DuplicateFieldSet(FieldSetName),

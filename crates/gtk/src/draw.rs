@@ -780,18 +780,19 @@ fn draw_fields(
 /// A field's region resolved into screen-millimeter space - anchored
 /// sets carry local/normalized regions relative to their window.
 pub(crate) fn field_screen_region(set: &FieldSet, field: &tangible_objects_model::Field) -> Region {
+    let bounding = field.shape.bounding_region();
     let Some(anchor) = &set.window else {
-        return field.region;
+        return bounding;
     };
     let width = anchor.width.map(|w| w.as_f64()).unwrap_or(1.0);
     let height = anchor.height.map(|h| h.as_f64()).unwrap_or(1.0);
     let x = anchor.x_offset.as_f64();
     let y = anchor.y_offset.as_f64();
     Region {
-        x_min: Millimeters::new(x + field.region.x_min.as_f64() * width),
-        y_min: Millimeters::new(y + field.region.y_min.as_f64() * height),
-        x_max: Millimeters::new(x + field.region.x_max.as_f64() * width),
-        y_max: Millimeters::new(y + field.region.y_max.as_f64() * height),
+        x_min: Millimeters::new(x + bounding.x_min.as_f64() * width),
+        y_min: Millimeters::new(y + bounding.y_min.as_f64() * height),
+        x_max: Millimeters::new(x + bounding.x_max.as_f64() * width),
+        y_max: Millimeters::new(y + bounding.y_max.as_f64() * height),
     }
 }
 

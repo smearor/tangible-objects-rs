@@ -736,12 +736,13 @@ mod tests {
             enabled: true,
             fields: vec![Field {
                 name: "a1".into(),
-                region: Region {
+                shape: Region {
                     x_min: Millimeters::new(0.0),
                     y_min: Millimeters::new(0.0),
                     x_max: Millimeters::new(100.0),
                     y_max: Millimeters::new(100.0),
-                },
+                }
+                .into(),
             }],
         }]);
         for ev in [

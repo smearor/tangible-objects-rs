@@ -122,12 +122,13 @@ mod tests {
     fn cell() -> Field {
         Field {
             name: "cell".into(),
-            region: Region {
+            shape: Region {
                 x_min: Millimeters::new(10.0),
                 y_min: Millimeters::new(10.0),
                 x_max: Millimeters::new(20.0),
                 y_max: Millimeters::new(20.0),
-            },
+            }
+            .into(),
         }
     }
 

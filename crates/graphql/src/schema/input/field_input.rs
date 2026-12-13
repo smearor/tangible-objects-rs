@@ -23,16 +23,19 @@ pub(crate) struct FieldInput {
 }
 
 impl From<&FieldInput> for Field {
-    /// Projects the wire cell into the domain field.
+    /// Projects the wire cell into the domain field. The wire input is
+    //  rect-only for now - `FieldInput` gains `shape` in
+    //  FIELD_SET_PASSTHROUGH phase 3.
     fn from(f: &FieldInput) -> Self {
         Self {
             name: f.name.clone(),
-            region: Region {
+            shape: Region {
                 x_min: f.x_min,
                 y_min: f.y_min,
                 x_max: f.x_max,
                 y_max: f.y_max,
-            },
+            }
+            .into(),
         }
     }
 }

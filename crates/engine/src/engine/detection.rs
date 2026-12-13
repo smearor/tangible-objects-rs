@@ -218,7 +218,7 @@ impl Engine {
         if let SpellArming::ExclusiveZone { region } = &spell.arming {
             for set in self.fields.sets() {
                 for field in &set.fields {
-                    if region.overlaps(&field.region) {
+                    if region.overlaps(&field.shape.bounding_region()) {
                         return Err(RegistrationError::SpellZoneOverlapsField(
                             spell.name.clone(),
                             field.name.clone(),
@@ -752,6 +752,12 @@ impl Engine {
                 a.name.clone(),
                 b.name.clone(),
                 overlap,
+            ));
+        }
+        if let Some(field) = set.invalid_shape_field() {
+            return Err(RegistrationError::InvalidFieldShape(
+                set.name.clone(),
+                field,
             ));
         }
         if self
@@ -2112,12 +2118,13 @@ mod tests {
             stability: FrameCount::new(2),
             fields: vec![Field {
                 name: "a1".into(),
-                region: Region {
+                shape: Region {
                     x_min: Millimeters::new(0.0),
                     y_min: Millimeters::new(0.0),
                     x_max: Millimeters::new(100.0),
                     y_max: Millimeters::new(100.0),
-                },
+                }
+                .into(),
             }],
             suppress: false,
             enabled: true,

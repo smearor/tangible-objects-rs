@@ -29,6 +29,9 @@ pub enum RejectionKind {
     /// The field set contains overlapping fields - `overlap` carries
     /// the structured detail.
     FieldsOverlap,
+    /// A field's shape is unusable (degenerate/self-intersecting or
+    /// non-rectangular under a normalized anchor).
+    InvalidFieldShape,
     /// A field set with this name is already registered.
     DuplicateFieldSet,
     /// A dead zone with this name is already registered.

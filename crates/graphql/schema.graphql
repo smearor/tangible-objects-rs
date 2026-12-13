@@ -59,6 +59,25 @@ enum AnalysisMode {
 }
 
 """
+A circular [`crate::Shape`]: center point and radius in the set's
+coordinate space (millimeters).
+
+Rotationally invariant - a circle field survives card rotation
+without re-registration, which makes it the natural shape for round
+UI cards (drum pads, dials).
+"""
+type CircleShape {
+	"""
+	Center point in millimeters.
+	"""
+	center: Point!
+	"""
+	Radius in millimeters; must be positive.
+	"""
+	radius: Millimeters!
+}
+
+"""
 `claimProfile` result union - the applied outcome either claimed
 the profile for the owner (carrying its pattern ID) or carries the
 typed rejection (`PATTERN_NOT_FOUND`, `PROFILE_ALREADY_OWNED`).
@@ -467,11 +486,13 @@ enum EventKind {
 }
 
 """
-A single occupancy cell of a [`crate::FieldSet`]: a named region whose
+A single occupancy cell of a [`crate::FieldSet`]: a named shape whose
 touch contacts count as occupation.
 
-Serialized flattened - a TOML `[[fields]]` entry carries `name` plus
-the region bounds directly.
+The shape is serialized flattened - a TOML `[[fields]]` entry
+carries `name` plus the shape keys directly (`x_min`/... for
+rectangles, `center`/`radius` for circles, `points` for polygons;
+see [`crate::Shape`]).
 """
 type Field {
 	"""
@@ -479,8 +500,14 @@ type Field {
 	"""
 	name: FieldName!
 	"""
-	Cell bounds in the set's coordinate space (screen mm, or
-	window-relative / normalized when the set has an anchor).
+	Hit-test geometry in the set's coordinate space (screen mm, or
+	window-relative / normalized when the set has an anchor;
+	non-rectangular shapes always use millimeters).
+	"""
+	shape: Shape!
+	"""
+	Bounding box of the shape in the set's coordinate space -
+	kept for backwards compatibility, superseded by `shape`.
 	"""
 	region: Region!
 }
@@ -959,6 +986,24 @@ type Point {
 }
 
 """
+A polygonal [`crate::Shape`]: a vertex ring in the set's coordinate
+space (millimeters).
+
+Concave rings are allowed - the only consumer is the point-in-ring
+hit test, which handles concavity natively. Validity is checked at
+registration: at least three vertices, no consecutive duplicates,
+no self-intersection, non-degenerate area (FIELD_SET_PASSTHROUGH.md).
+Points serialize as compact `[x, y]` pairs.
+"""
+type PolygonShape {
+	"""
+	Vertex ring in millimeters (implicitly closed - the last
+	vertex connects back to the first).
+	"""
+	points: [Point!]!
+}
+
+"""
 `claimProfile` applied - carries the claimed pattern's ID so the
 client can adopt it (track/unregister) directly.
 """
@@ -999,13 +1044,6 @@ type ProfileInfo {
 	"""
 	numPoints: PinCount!
 	"""
-	The profile's reference pin geometry in millimeters - the `points`
-	array the figure was trained/registered with, `[]` when the profile
-	stores none. Flat pairs `[x0, y0, x1, y1, ...]` like
-	`RegisterPatternInput.points`.
-	"""
-	points: [Millimeters!]!
-	"""
 	Owning application for runtime registrations; `None` for
 	statically loaded profiles.
 	"""
@@ -1030,6 +1068,11 @@ type ProfileInfo {
 	registered but produce no matches.
 	"""
 	enabled: Boolean!
+	"""
+	The reference pin geometry as flat `[x0, y0, ...]` pairs -
+	the `RegisterPatternInput.points` wire convention.
+	"""
+	points: [Millimeters!]!
 }
 
 """
@@ -1508,6 +1551,11 @@ enum RejectionKind {
 	"""
 	FIELDS_OVERLAP
 	"""
+	A field's shape is unusable (degenerate/self-intersecting or
+	non-rectangular under a normalized anchor).
+	"""
+	INVALID_FIELD_SHAPE
+	"""
 	A field set with this name is already registered.
 	"""
 	DUPLICATE_FIELD_SET
@@ -1830,6 +1878,39 @@ type SeatUpdated {
 	"""
 	seat: TableTopSeat!
 }
+
+"""
+Hit-test geometry of a [`crate::Field`]: the shape a contact is
+tested against inside the set's coordinate space.
+
+Serialized `untagged` and flattened into the field entry, so the
+historic flat bounds (`x_min`/`y_min`/`x_max`/`y_max`) keep reading
+as [`Self::Rect`] - existing `fields.d` files stay valid without
+migration:
+
+```toml
+[[fields]]
+name = "a1"                # rectangle (legacy format)
+x_min = 0.0
+y_min = 0.0
+x_max = 100.0
+y_max = 100.0
+
+[[fields]]
+name = "pad"               # circle
+center = { x = 100.0, y = 200.0 }
+radius = 40.0
+
+[[fields]]
+name = "keybed"            # polygon
+points = [[0.0, 0.0], [200.0, 0.0], [200.0, 80.0], [0.0, 80.0]]
+```
+
+In GraphQL the shape is a union (`Shape`); the `region` field on
+`Field` keeps reporting the bounding box for backwards
+compatibility.
+"""
+union Shape = Region | CircleShape | PolygonShape
 
 scalar SmoothingAlpha
 
@@ -2264,8 +2345,8 @@ A tangible figure tracked across frames with a smoothed pose.
 Produced by the engine's `Tracker`; position and rotation are
 exponentially smoothed over consecutive frames. Serializes to the
 interface-facing flat shape `{id, pattern_id, pattern_name, center_x,
-center_y, rotation_deg}` - millimeters and degrees, without the internal
-`frames_since_match` hysteresis counter.
+center_y, rotation_deg, pins, pending}` - millimeters and degrees,
+without the internal `frames_since_match` hysteresis counter.
 """
 type TrackedTangible {
 	"""
@@ -2297,17 +2378,14 @@ type TrackedTangible {
 	"""
 	pending: Boolean!
 	"""
-	Live surface positions of the contact pins bound to this tangible -
-	every slot the tracker mapped onto the figure, resolved to its
-	current position, in arbitrary order. Empty while no bound slot
-	carries a live touch. Flat pairs `[x0, y0, x1, y1, ...]` like
-	`RegisterPatternInput.points`.
-	"""
-	pins: [Millimeters!]!
-	"""
 	Smoothed orientation in degrees.
 	"""
 	rotationDeg: Float!
+	"""
+	The live pin positions as flat `[x0, y0, ...]` pairs - the
+	`RegisterPatternInput.points` wire convention.
+	"""
+	pins: [Millimeters!]!
 }
 
 scalar TrackingId

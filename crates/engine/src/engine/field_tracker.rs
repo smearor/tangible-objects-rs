@@ -32,17 +32,21 @@ impl FieldTracker {
         }
     }
 
-    /// Replaces the field sets; sets with overlapping fields are rejected.
+    /// Replaces the field sets; sets with overlapping fields or invalid
+    /// shapes are rejected.
     pub fn set_fields(&mut self, sets: Vec<FieldSet>) {
         let accepted: Vec<FieldSet> = sets
             .into_iter()
             .filter(|set| {
-                if set.is_disjoint() {
-                    true
-                } else {
+                if !set.is_disjoint() {
                     warn!(set = %set.name, "field set has overlapping fields - rejected");
-                    false
+                    return false;
                 }
+                if !set.is_valid() {
+                    warn!(set = %set.name, field = %set.invalid_shape_field().map(|name| name.as_str().to_string()).unwrap_or_default(), "field set has an invalid field shape - rejected");
+                    return false;
+                }
+                true
             })
             .collect();
         self.states = accepted
@@ -223,12 +227,13 @@ mod tests {
             enabled: true,
             fields: vec![Field {
                 name: "a1".into(),
-                region: Region {
+                shape: Region {
                     x_min: Millimeters::new(0.0),
                     y_min: Millimeters::new(0.0),
                     x_max: Millimeters::new(100.0),
                     y_max: Millimeters::new(100.0),
-                },
+                }
+                .into(),
             }],
         }
     }

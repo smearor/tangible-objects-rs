@@ -47,3 +47,16 @@ cynic::impl_scalar!(smearor_commons_geometry::UnitsPerMm, schema::UnitsPerMm);
 // `serde_json::Value` - the response still decodes into the typed
 // reports through the model's `Deserialize`.
 cynic::impl_scalar!(serde_json::Value, schema::JSON);
+
+/// Selection helper for the `Point` object: `Vec2` is foreign, so a
+/// fragment impl cannot sit on it - manual `query` functions delegate
+/// here instead (`Vec<PointFragment>::query` unwraps list fields).
+#[derive(cynic::QueryFragment)]
+#[cynic(schema_path = "../graphql/schema.graphql", graphql_type = "Point")]
+#[allow(dead_code)] // the fields only exist for fragment selection
+pub struct PointFragment {
+    /// X coordinate in millimeters.
+    pub x: f64,
+    /// Y coordinate in millimeters.
+    pub y: f64,
+}

@@ -9,7 +9,9 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use super::Field;
+use super::FieldName;
 use super::FieldSetName;
+use super::Shape;
 use super::WindowAnchor;
 use crate::FrameCount;
 use crate::Region;
@@ -92,7 +94,7 @@ impl FieldSet {
             Some(anchor) => anchor.to_local(&touch.pos),
             None => Vec2::new(touch.pos.x, touch.pos.y),
         };
-        field.region.contains(&local)
+        field.shape.contains(&local)
     }
 
     /// Whether `point` lies inside any of the set's fields - same
@@ -103,9 +105,31 @@ impl FieldSet {
             Some(anchor) => anchor.to_local(point),
             None => *point,
         };
+        self.fields.iter().any(|field| field.shape.contains(&local))
+    }
+
+    /// Whether every field carries a usable shape and the shape kinds
+    /// fit the anchor mode: a normalized `window` anchor (width +
+    /// height set) only supports [`Shape::Rect`] - normalized
+    /// `0.0..=1.0` coordinates have no defined meaning for circle
+    /// radii or polygon vertices (FIELD_SET_PASSTHROUGH.md).
+    pub fn is_valid(&self) -> bool {
+        self.invalid_shape_field().is_none()
+    }
+
+    /// The first field violating the shape rules, if any - carries the
+    /// name so a registration rejection can identify the offender.
+    pub fn invalid_shape_field(&self) -> Option<FieldName> {
+        let normalized = self
+            .window
+            .as_ref()
+            .is_some_and(|anchor| anchor.width.is_some() && anchor.height.is_some());
         self.fields
             .iter()
-            .any(|field| field.region.contains(&local))
+            .find(|field| {
+                !field.shape.is_valid() || (normalized && !matches!(field.shape, Shape::Rect(_)))
+            })
+            .map(|field| field.name.clone())
     }
 
     /// Whether all fields are mutually disjoint (no overlapping cells).
@@ -116,11 +140,17 @@ impl FieldSet {
 
     /// The first overlapping field pair plus its intersection region -
     /// carries the fields (names + regions) so a rejection can say
-    /// *where* they collide, not just which.
+    /// *where* they collide, not just which. Disjointness is measured
+    /// on the shapes' bounding boxes - conservative for circles and
+    /// polygons (FIELD_SET_PASSTHROUGH.md).
     pub fn overlap_pair(&self) -> Option<(&Field, &Field, Region)> {
         for (i, a) in self.fields.iter().enumerate() {
             for b in &self.fields[i + 1..] {
-                if let Some(overlap) = a.region.intersection(&b.region) {
+                if let Some(overlap) = a
+                    .shape
+                    .bounding_region()
+                    .intersection(&b.shape.bounding_region())
+                {
                     return Some((a, b, overlap));
                 }
             }
@@ -213,9 +243,9 @@ mod tests {
         let anchor = set.window.ok_or("window anchor expected")?;
         let local = anchor.to_local(&Vec2::new(250.0, 230.0));
         assert_eq!(local, Vec2::new(0.5, 0.5));
-        assert!(set.fields[0].region.contains(&local));
+        assert!(set.fields[0].shape.contains(&local));
         let outside = anchor.to_local(&Vec2::new(350.0, 230.0));
-        assert!(!set.fields[0].region.contains(&outside));
+        assert!(!set.fields[0].shape.contains(&outside));
         Ok(())
     }
 
@@ -239,6 +269,72 @@ mod tests {
             "#,
         )?;
         assert!(!set.is_disjoint());
+        Ok(())
+    }
+
+    #[test]
+    fn circle_and_polygon_fields_parse() -> Result<(), Box<dyn std::error::Error>> {
+        let set = parse(
+            r#"
+            name = "board"
+            [[fields]]
+            name = "pad"
+            center = { x = 100.0, y = 140.0 }
+            radius = 40.0
+            [[fields]]
+            name = "keybed"
+            points = [[0.0, 0.0], [200.0, 0.0], [200.0, 80.0], [0.0, 80.0]]
+            "#,
+        )?;
+        assert!(set.is_valid());
+        assert!(set.is_disjoint());
+        assert!(matches!(set.fields[0].shape, crate::Shape::Circle(_)));
+        assert!(matches!(set.fields[1].shape, crate::Shape::Polygon(_)));
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_shapes_fail_validation() -> Result<(), Box<dyn std::error::Error>> {
+        let set = parse(
+            r#"
+            name = "bad"
+            [[fields]]
+            name = "degenerate"
+            radius = 0.0
+            center = { x = 0.0, y = 0.0 }
+            "#,
+        )?;
+        assert!(!set.is_valid());
+        let set = parse(
+            r#"
+            name = "bowtie"
+            [[fields]]
+            name = "self-crossing"
+            points = [[0.0, 0.0], [10.0, 10.0], [10.0, 0.0], [0.0, 10.0]]
+            "#,
+        )?;
+        assert!(!set.is_valid());
+        Ok(())
+    }
+
+    #[test]
+    fn normalized_anchor_rejects_non_rect_shapes() -> Result<(), Box<dyn std::error::Error>> {
+        let set = parse(
+            r#"
+            name = "board"
+            [window]
+            x_offset = 50.0
+            y_offset = 30.0
+            width = 400.0
+            height = 400.0
+
+            [[fields]]
+            name = "pad"
+            center = { x = 0.5, y = 0.5 }
+            radius = 0.2
+            "#,
+        )?;
+        assert!(!set.is_valid());
         Ok(())
     }
 }

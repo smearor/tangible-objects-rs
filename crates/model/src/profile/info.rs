@@ -20,6 +20,7 @@ use smearor_commons_geometry::Millimeters;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "async-graphql", derive(async_graphql::SimpleObject))]
+#[cfg_attr(feature = "async-graphql", graphql(complex))]
 pub struct ProfileInfo {
     /// Runtime pattern ID assigned when the profile was loaded.
     #[serde(alias = "pattern_id")]

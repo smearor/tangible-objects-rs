@@ -832,7 +832,7 @@ mod tests {
             stability: FrameCount::new(2),
             fields: vec![tangible_objects_model::Field {
                 name: tangible_objects_model::FieldName::new("a1"),
-                region,
+                shape: region.into(),
             }],
             suppress: false,
             enabled,
