@@ -218,20 +218,35 @@
 <a href=#218 id=218 data-nosnippet>218</a>        ))]))
 <a href=#219 id=219 data-nosnippet>219</a>    }
 <a href=#220 id=220 data-nosnippet>220</a>
-<a href=#221 id=221 data-nosnippet>221</a>    <span class="doccomment">/// The passthrough input region as last applied to the GUI surface:
-<a href=#222 id=222 data-nosnippet>222</a>    /// per-card footprints (position/rotation/scale plus rasterized
-<a href=#223 id=223 data-nosnippet>223</a>    /// bounds), the unioned region extents, the board-to-surface origin
-<a href=#224 id=224 data-nosnippet>224</a>    /// offset and the applied flag - diagnosis for touches not reaching
-<a href=#225 id=225 data-nosnippet>225</a>    /// widgets they visibly hit. `applied: false` for headless daemons
-<a href=#226 id=226 data-nosnippet>226</a>    /// and while passthrough is off.
-<a href=#227 id=227 data-nosnippet>227</a>    </span><span class="attr">#[tool(
-<a href=#228 id=228 data-nosnippet>228</a>        description = <span class="string">"Get the touch-passthrough input region as last applied to the daemon-embedded GUI surface (--gui mode): per-card footprints, unioned extents, board-to-surface offset and applied flag; reports applied=false for headless daemons."
-<a href=#229 id=229 data-nosnippet>229</a>    </span>)]
-<a href=#230 id=230 data-nosnippet>230</a>    </span><span class="kw">async fn </span>input_region_diagnostics(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;CallToolResult, ErrorData&gt; {
-<a href=#231 id=231 data-nosnippet>231</a>        <span class="kw">let </span>snapshot = <span class="self">self</span>.handle.snapshot();
-<a href=#232 id=232 data-nosnippet>232</a>        <span class="prelude-val">Ok</span>(CallToolResult::success(<span class="macro">vec!</span>[ContentBlock::text(
-<a href=#233 id=233 data-nosnippet>233</a>            json_pretty(<span class="kw-2">&amp;</span>snapshot.input_region_diagnostics)<span class="question-mark">?</span>,
-<a href=#234 id=234 data-nosnippet>234</a>        )]))
-<a href=#235 id=235 data-nosnippet>235</a>    }
-<a href=#236 id=236 data-nosnippet>236</a>}
+<a href=#221 id=221 data-nosnippet>221</a>    <span class="doccomment">/// The display rotation as last set (`--display-rotation` or
+<a href=#222 id=222 data-nosnippet>222</a>    /// `set_display_rotation`): `"0"`, `"90"`, `"180"` or `"270"`
+<a href=#223 id=223 data-nosnippet>223</a>    /// degrees clockwise - field-set registrants need it to convert
+<a href=#224 id=224 data-nosnippet>224</a>    /// display coordinates to panel-native millimeters.
+<a href=#225 id=225 data-nosnippet>225</a>    </span><span class="attr">#[tool(
+<a href=#226 id=226 data-nosnippet>226</a>        description = <span class="string">"Get the display rotation of the surface's presentation ('0', '90', '180' or '270' degrees clockwise) - needed to convert display coordinates to panel-native millimeters."
+<a href=#227 id=227 data-nosnippet>227</a>    </span>)]
+<a href=#228 id=228 data-nosnippet>228</a>    </span><span class="kw">async fn </span>display_rotation(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;CallToolResult, ErrorData&gt; {
+<a href=#229 id=229 data-nosnippet>229</a>        <span class="kw">let </span>snapshot = <span class="self">self</span>.handle.snapshot();
+<a href=#230 id=230 data-nosnippet>230</a>        <span class="prelude-val">Ok</span>(CallToolResult::success(<span class="macro">vec!</span>[ContentBlock::text(<span class="macro">format!</span>(
+<a href=#231 id=231 data-nosnippet>231</a>            <span class="string">"display rotation: {}"</span>,
+<a href=#232 id=232 data-nosnippet>232</a>            snapshot.display_rotation
+<a href=#233 id=233 data-nosnippet>233</a>        ))]))
+<a href=#234 id=234 data-nosnippet>234</a>    }
+<a href=#235 id=235 data-nosnippet>235</a>
+<a href=#236 id=236 data-nosnippet>236</a>    <span class="doccomment">/// The passthrough input region as last applied to the GUI surface:
+<a href=#237 id=237 data-nosnippet>237</a>    /// per-card footprints (position/rotation/scale plus rasterized
+<a href=#238 id=238 data-nosnippet>238</a>    /// bounds), the unioned region extents, the board-to-surface origin
+<a href=#239 id=239 data-nosnippet>239</a>    /// offset and the applied flag - diagnosis for touches not reaching
+<a href=#240 id=240 data-nosnippet>240</a>    /// widgets they visibly hit. `applied: false` for headless daemons
+<a href=#241 id=241 data-nosnippet>241</a>    /// and while passthrough is off.
+<a href=#242 id=242 data-nosnippet>242</a>    </span><span class="attr">#[tool(
+<a href=#243 id=243 data-nosnippet>243</a>        description = <span class="string">"Get the touch-passthrough input region as last applied to the daemon-embedded GUI surface (--gui mode): per-card footprints, unioned extents, board-to-surface offset and applied flag; reports applied=false for headless daemons."
+<a href=#244 id=244 data-nosnippet>244</a>    </span>)]
+<a href=#245 id=245 data-nosnippet>245</a>    </span><span class="kw">async fn </span>input_region_diagnostics(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;CallToolResult, ErrorData&gt; {
+<a href=#246 id=246 data-nosnippet>246</a>        <span class="kw">let </span>snapshot = <span class="self">self</span>.handle.snapshot();
+<a href=#247 id=247 data-nosnippet>247</a>        <span class="prelude-val">Ok</span>(CallToolResult::success(<span class="macro">vec!</span>[ContentBlock::text(
+<a href=#248 id=248 data-nosnippet>248</a>            json_pretty(<span class="kw-2">&amp;</span>snapshot.input_region_diagnostics)<span class="question-mark">?</span>,
+<a href=#249 id=249 data-nosnippet>249</a>        )]))
+<a href=#250 id=250 data-nosnippet>250</a>    }
+<a href=#251 id=251 data-nosnippet>251</a>}
 </code></pre></div></section></main></body></html>

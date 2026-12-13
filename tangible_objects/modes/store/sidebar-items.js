@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["persist_registration","runtime_store_dir","save_dead_zones","save_profile_states","save_spells","unpersist"]};
+window.SIDEBAR_ITEMS = {"fn":["persist_registration","runtime_store_dir","save_dead_zones","save_field_sets","save_profile_states","save_spells","unpersist"]};

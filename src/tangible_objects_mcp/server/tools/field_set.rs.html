@@ -59,13 +59,14 @@
 <a href=#59 id=59 data-nosnippet>59</a>        <span class="self">self</span>.handle
 <a href=#60 id=60 data-nosnippet>60</a>            .send_command(ControlCommand::UnregisterFieldSet {
 <a href=#61 id=61 data-nosnippet>61</a>                name: args.name.clone(),
-<a href=#62 id=62 data-nosnippet>62</a>            })
-<a href=#63 id=63 data-nosnippet>63</a>            .<span class="kw">await
-<a href=#64 id=64 data-nosnippet>64</a>            </span>.map_err(|<span class="kw">_</span>| ErrorData::internal_error(<span class="string">"device loop is not running"</span>, <span class="prelude-val">None</span>))<span class="question-mark">?</span>;
-<a href=#65 id=65 data-nosnippet>65</a>        <span class="prelude-val">Ok</span>(CallToolResult::success(<span class="macro">vec!</span>[ContentBlock::text(<span class="macro">format!</span>(
-<a href=#66 id=66 data-nosnippet>66</a>            <span class="string">"unregistered field set {}"</span>,
-<a href=#67 id=67 data-nosnippet>67</a>            args.name
-<a href=#68 id=68 data-nosnippet>68</a>        ))]))
-<a href=#69 id=69 data-nosnippet>69</a>    }
-<a href=#70 id=70 data-nosnippet>70</a>}
+<a href=#62 id=62 data-nosnippet>62</a>                unpersist: <span class="bool-val">true</span>,
+<a href=#63 id=63 data-nosnippet>63</a>            })
+<a href=#64 id=64 data-nosnippet>64</a>            .<span class="kw">await
+<a href=#65 id=65 data-nosnippet>65</a>            </span>.map_err(|<span class="kw">_</span>| ErrorData::internal_error(<span class="string">"device loop is not running"</span>, <span class="prelude-val">None</span>))<span class="question-mark">?</span>;
+<a href=#66 id=66 data-nosnippet>66</a>        <span class="prelude-val">Ok</span>(CallToolResult::success(<span class="macro">vec!</span>[ContentBlock::text(<span class="macro">format!</span>(
+<a href=#67 id=67 data-nosnippet>67</a>            <span class="string">"unregistered field set {}"</span>,
+<a href=#68 id=68 data-nosnippet>68</a>            args.name
+<a href=#69 id=69 data-nosnippet>69</a>        ))]))
+<a href=#70 id=70 data-nosnippet>70</a>    }
+<a href=#71 id=71 data-nosnippet>71</a>}
 </code></pre></div></section></main></body></html>
