@@ -748,6 +748,7 @@ mod tests {
     use smearor_commons_geometry::Vec2;
     use std::time::Duration;
     use std::time::Instant;
+    use tangible_objects_model::FieldPolicy;
     use tangible_objects_model::FingerCount;
     use tangible_objects_model::FrameCount;
     use tangible_objects_model::HandName;
@@ -835,6 +836,7 @@ mod tests {
                 shape: region.into(),
             }],
             suppress: false,
+            policy: FieldPolicy::default(),
             enabled,
         }
     }

@@ -37,6 +37,13 @@ impl FieldTracker {
     pub fn set_fields(&mut self, sets: Vec<FieldSet>) {
         let accepted: Vec<FieldSet> = sets
             .into_iter()
+            .map(|mut set| {
+                if set.has_policy_conflict() {
+                    warn!(set = %set.name, "field set combines policy=passthrough with suppress=true - passthrough wins, suppress cleared");
+                    set.normalize_policy();
+                }
+                set
+            })
             .filter(|set| {
                 if !set.is_disjoint() {
                     warn!(set = %set.name, "field set has overlapping fields - rejected");
@@ -203,6 +210,7 @@ mod tests {
     use smearor_commons_geometry::Millimeters;
     use smearor_commons_geometry::Vec2;
     use tangible_objects_model::Field;
+    use tangible_objects_model::FieldPolicy;
     use tangible_objects_model::FieldSet;
     use tangible_objects_model::FrameCount;
     use tangible_objects_model::Region;
@@ -224,6 +232,7 @@ mod tests {
             window: None,
             stability: FrameCount::new(2),
             suppress: false,
+            policy: FieldPolicy::default(),
             enabled: true,
             fields: vec![Field {
                 name: "a1".into(),

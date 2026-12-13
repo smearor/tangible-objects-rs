@@ -502,7 +502,9 @@ type Field {
 	"""
 	Hit-test geometry in the set's coordinate space (screen mm, or
 	window-relative / normalized when the set has an anchor;
-	non-rectangular shapes always use millimeters).
+	non-rectangular shapes always use millimeters). Serialized
+	flattened - a TOML `[[fields]]` entry carries `name` plus the
+	shape keys directly.
 	"""
 	shape: Shape!
 	"""
@@ -562,6 +564,25 @@ type FieldOverlap {
 }
 
 """
+How the engine treats contacts inside a [`crate::FieldSet`]'
+fields (FIELD_SET_PASSTHROUGH.md).
+"""
+enum FieldPolicy {
+	"""
+	Contacts inside the set's fields travel the regular pipeline:
+	occupancy is tracked, `suppress = true` hides them from the OS,
+	and they may feed pattern matching and spells.
+	"""
+	SUPPRESS
+	"""
+	Contacts inside the set's fields bypass intervention
+	(guarded withholding, suppression, pattern matching, spells)
+	and flow through unfiltered; occupancy is still reported.
+	"""
+	PASSTHROUGH
+}
+
+"""
 A named set of occupancy fields - the application-supplied board.
 
 Loaded from a `.toml` field-set file:
@@ -606,8 +627,18 @@ type FieldSet {
 	Whether contacts inside this set's fields are suppressed by the
 	filter proxy (they never reach the OS). Default `false` -
 	occupancy is informational only.
+	
+	Only meaningful under the `suppress` [`Self::policy`]: a
+	`passthrough` policy wins over `suppress = true` (registration
+	clears the flag and warns, FIELD_SET_PASSTHROUGH.md).
 	"""
 	suppress: Boolean!
+	"""
+	How the engine treats contacts inside the set's fields -
+	`suppress` (default, today's pipeline) or `passthrough`
+	(contacts bypass intervention and flow through unfiltered).
+	"""
+	policy: FieldPolicy!
 	"""
 	Whether the set participates in occupancy tracking and
 	`suppress` filtering (`SetFieldSetEnabled` command). Disabled
@@ -998,7 +1029,10 @@ Points serialize as compact `[x, y]` pairs.
 type PolygonShape {
 	"""
 	Vertex ring in millimeters (implicitly closed - the last
-	vertex connects back to the first).
+	vertex connects back to the first). Compact `[[x, y], ...]`
+	pairs for TOML/D-Bus payloads; under `cynic` the GraphQL
+	`Point { x, y }` objects are decoded via the canonical
+	`Vec2` map form instead.
 	"""
 	points: [Point!]!
 }

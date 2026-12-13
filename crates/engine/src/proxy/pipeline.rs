@@ -252,6 +252,7 @@ mod tests {
     use tangible_objects_model::EventCode;
     use tangible_objects_model::EventType;
     use tangible_objects_model::Field;
+    use tangible_objects_model::FieldPolicy;
     use tangible_objects_model::FieldSet;
     use tangible_objects_model::FilterMode;
     use tangible_objects_model::FrameCount;
@@ -733,6 +734,7 @@ mod tests {
             window: None,
             stability: FrameCount::new(2),
             suppress: true,
+            policy: FieldPolicy::default(),
             enabled: true,
             fields: vec![Field {
                 name: "a1".into(),

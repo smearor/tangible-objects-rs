@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use super::Field;
 use super::FieldName;
+use super::FieldPolicy;
 use super::FieldSetName;
 use super::Shape;
 use super::WindowAnchor;
@@ -76,8 +77,17 @@ pub struct FieldSet {
     /// Whether contacts inside this set's fields are suppressed by the
     /// filter proxy (they never reach the OS). Default `false` -
     /// occupancy is informational only.
+    ///
+    /// Only meaningful under the `suppress` [`Self::policy`]: a
+    /// `passthrough` policy wins over `suppress = true` (registration
+    /// clears the flag and warns, FIELD_SET_PASSTHROUGH.md).
     #[serde(default)]
     pub suppress: bool,
+    /// How the engine treats contacts inside the set's fields -
+    /// `suppress` (default, today's pipeline) or `passthrough`
+    /// (contacts bypass intervention and flow through unfiltered).
+    #[serde(default)]
+    pub policy: FieldPolicy,
     /// Whether the set participates in occupancy tracking and
     /// `suppress` filtering (`SetFieldSetEnabled` command). Disabled
     /// sets stay registered but are inert. Default `true`.
@@ -86,6 +96,31 @@ pub struct FieldSet {
 }
 
 impl FieldSet {
+    /// Whether this set declares the `passthrough` policy - contacts
+    /// inside its fields bypass intervention (guarded withholding,
+    /// suppression, matching, spells) while occupancy stays tracked
+    /// (FIELD_SET_PASSTHROUGH.md).
+    pub fn is_passthrough(&self) -> bool {
+        self.policy == FieldPolicy::Passthrough
+    }
+
+    /// Whether `suppress = true` collides with the `passthrough`
+    /// policy - the policy wins, so registration clears the flag.
+    /// Kept as a query so the registration path can warn before
+    /// normalizing via [`Self::normalize_policy`].
+    pub fn has_policy_conflict(&self) -> bool {
+        self.is_passthrough() && self.suppress
+    }
+
+    /// Applies the policy precedence: `passthrough` wins over
+    /// `suppress = true` by clearing the flag (callers warn when
+    /// [`Self::has_policy_conflict`] was set beforehand).
+    pub fn normalize_policy(&mut self) {
+        if self.has_policy_conflict() {
+            self.suppress = false;
+        }
+    }
+
     /// Whether `touch` lies inside `field` - evaluated in the field's
     /// coordinate space: window-relative when the set carries a
     /// `window` anchor, screen-absolute otherwise.
@@ -335,6 +370,63 @@ mod tests {
             "#,
         )?;
         assert!(!set.is_valid());
+        Ok(())
+    }
+
+    #[test]
+    fn policy_defaults_to_suppress() -> Result<(), Box<dyn std::error::Error>> {
+        let set = parse(
+            r#"
+            name = "board"
+            [[fields]]
+            name = "a1"
+            x_min = 0.0
+            y_min = 0.0
+            x_max = 100.0
+            y_max = 100.0
+            "#,
+        )?;
+        assert_eq!(set.policy, crate::FieldPolicy::Suppress);
+        assert!(!set.is_passthrough());
+        Ok(())
+    }
+
+    #[test]
+    fn passthrough_policy_parses_and_reports() -> Result<(), Box<dyn std::error::Error>> {
+        let set = parse(
+            r#"
+            name = "board"
+            policy = "passthrough"
+            [[fields]]
+            name = "pad"
+            center = { x = 100.0, y = 100.0 }
+            radius = 40.0
+            "#,
+        )?;
+        assert_eq!(set.policy, crate::FieldPolicy::Passthrough);
+        assert!(set.is_passthrough());
+        assert!(!set.has_policy_conflict());
+        Ok(())
+    }
+
+    #[test]
+    fn suppress_passthrough_conflict_normalizes() -> Result<(), Box<dyn std::error::Error>> {
+        let mut set = parse(
+            r#"
+            name = "board"
+            policy = "passthrough"
+            suppress = true
+            [[fields]]
+            name = "pad"
+            center = { x = 100.0, y = 100.0 }
+            radius = 40.0
+            "#,
+        )?;
+        assert!(set.has_policy_conflict());
+        set.normalize_policy();
+        assert!(!set.has_policy_conflict());
+        assert!(!set.suppress);
+        assert!(set.is_passthrough());
         Ok(())
     }
 }

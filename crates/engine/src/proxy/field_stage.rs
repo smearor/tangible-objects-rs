@@ -112,6 +112,7 @@ mod tests {
     use smearor_commons_geometry::Millimeters;
     use smearor_commons_geometry::Vec2;
     use tangible_objects_model::Field;
+    use tangible_objects_model::FieldPolicy;
     use tangible_objects_model::FieldSet;
     use tangible_objects_model::Region;
     use tangible_objects_model::SlotSet;
@@ -139,6 +140,7 @@ mod tests {
             stability: Default::default(),
             fields: vec![cell()],
             suppress,
+            policy: FieldPolicy::default(),
             enabled: true,
         }
     }

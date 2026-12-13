@@ -50,6 +50,7 @@ use tangible_objects_model::TouchPointSlot;
 use tangible_objects_model::TouchSet;
 use tangible_objects_model::TrackedSet;
 use tracing::debug;
+use tracing::warn;
 
 use super::EngineEvent;
 use super::EngineFrame;
@@ -740,12 +741,18 @@ impl Engine {
     }
 
     /// Adds an occupancy field set at runtime; rejected on overlapping
-    /// fields or duplicate set name.
+    /// fields or duplicate set name. A `passthrough` policy wins over
+    /// `suppress = true` - the flag is cleared with a warning
+    /// (FIELD_SET_PASSTHROUGH.md).
     pub fn add_field_set(
         &mut self,
-        set: FieldSet,
+        mut set: FieldSet,
         owner: Option<Owner>,
     ) -> Result<(), RegistrationError> {
+        if set.has_policy_conflict() {
+            warn!(set = %set.name, "field set combines policy=passthrough with suppress=true - passthrough wins, suppress cleared");
+            set.normalize_policy();
+        }
         if let Some((a, b, overlap)) = set.overlap_pair() {
             return Err(RegistrationError::FieldsOverlap(
                 set.name.clone(),
@@ -1295,6 +1302,7 @@ mod tests {
     use tangible_objects_model::ABS_MT_TRACKING_ID;
     use tangible_objects_model::EventType;
     use tangible_objects_model::Field;
+    use tangible_objects_model::FieldPolicy;
     use tangible_objects_model::FieldSet;
     use tangible_objects_model::FrameCount;
     use tangible_objects_model::Owner;
@@ -1766,6 +1774,7 @@ mod tests {
                     stability: tangible_objects_model::default_stability(),
                     fields: Vec::new(),
                     suppress: false,
+                    policy: FieldPolicy::default(),
                     enabled: true,
                 },
                 Some("game".into()),
@@ -2127,6 +2136,7 @@ mod tests {
                 .into(),
             }],
             suppress: false,
+            policy: FieldPolicy::default(),
             enabled: true,
         }]);
         contact(&mut engine, 0, 1, 50, 50);

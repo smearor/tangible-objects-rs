@@ -106,6 +106,8 @@ pub use field::CircleShape;
 pub use field::Field;
 pub use field::FieldCount;
 pub use field::FieldName;
+pub use field::FieldPolicy;
+pub use field::FieldPolicyParseError;
 pub use field::FieldSet;
 pub use field::FieldSetCount;
 pub use field::FieldSetName;
