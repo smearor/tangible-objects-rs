@@ -31,6 +31,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
+ "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -1041,7 +1042,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1161,10 +1162,9 @@ checksum = "0ce7134b9999ecaf8bcd65542e436736ef32ddca1b3e06094cb6ec5755203b80"
 [[package]]
 name = "floating-board"
 version = "0.1.0"
-source = "git+https://github.com/smearor/floating-board-rs.git#b0f440ae115db94c38b2ec3395a1b94142707485"
+source = "git+https://github.com/smearor/floating-board-rs.git#52db9fc664df2bb52c10ecaeabc2816e4ed91ca7"
 dependencies = [
  "floating-board-model",
- "fluent-bundle",
  "glib",
  "gtk4",
  "libadwaita",
@@ -1172,19 +1172,19 @@ dependencies = [
  "smearor-commons-animation",
  "smearor-commons-color",
  "smearor-commons-geometry",
+ "smearor-commons-i18n",
  "smearor-commons-layout",
  "smearor-commons-physics",
  "smearor-commons-timing",
  "smearor-wrot-rotation",
  "thiserror 2.0.21",
  "tracing",
- "unic-langid",
 ]
 
 [[package]]
 name = "floating-board-model"
 version = "0.1.0"
-source = "git+https://github.com/smearor/floating-board-rs.git#b0f440ae115db94c38b2ec3395a1b94142707485"
+source = "git+https://github.com/smearor/floating-board-rs.git#52db9fc664df2bb52c10ecaeabc2816e4ed91ca7"
 dependencies = [
  "serde",
  "smearor-commons-animation",
@@ -1508,7 +1508,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3019,12 +3019,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proc-macro-hack"
-version = "0.5.20+deprecated"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dc375e1527247fe1a97d8b7156678dfe7c1af2fc075c9a4db3690ecd2a148068"
-
-[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3109,7 +3103,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3531,7 +3525,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3847,7 +3841,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "smearor-commons-animation"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#361d73251415c6b0e03a3192bfd74c4570e06fbe"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
 dependencies = [
  "gtk4",
  "serde",
@@ -3868,7 +3862,7 @@ dependencies = [
 [[package]]
 name = "smearor-commons-color"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#361d73251415c6b0e03a3192bfd74c4570e06fbe"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
 dependencies = [
  "cairo-rs",
  "gtk4",
@@ -3920,7 +3914,7 @@ dependencies = [
 [[package]]
 name = "smearor-commons-geometry"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#361d73251415c6b0e03a3192bfd74c4570e06fbe"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
 dependencies = [
  "ab_glyph",
  "async-graphql",
@@ -3933,9 +3927,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "smearor-commons-i18n"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
+dependencies = [
+ "fluent-bundle",
+ "fluent-langneg",
+ "gtk4",
+ "unic-langid",
+]
+
+[[package]]
 name = "smearor-commons-layer"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#361d73251415c6b0e03a3192bfd74c4570e06fbe"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
 dependencies = [
  "gtk4-layer-shell 0.9.0",
  "serde",
@@ -3946,21 +3951,32 @@ dependencies = [
 [[package]]
 name = "smearor-commons-layout"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#361d73251415c6b0e03a3192bfd74c4570e06fbe"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
 dependencies = [
  "async-graphql",
  "schemars",
  "serde",
  "smearor-commons-animation",
  "smearor-commons-geometry",
+ "smearor-commons-noise",
  "thiserror 2.0.21",
  "zbus",
 ]
 
 [[package]]
+name = "smearor-commons-noise"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
+dependencies = [
+ "schemars",
+ "serde",
+ "smearor-commons-geometry",
+]
+
+[[package]]
 name = "smearor-commons-physics"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#361d73251415c6b0e03a3192bfd74c4570e06fbe"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
 dependencies = [
  "serde",
  "smearor-commons-geometry",
@@ -3970,7 +3986,7 @@ dependencies = [
 [[package]]
 name = "smearor-commons-timing"
 version = "0.1.0"
-source = "git+https://github.com/smearor/smearor-commons.git#361d73251415c6b0e03a3192bfd74c4570e06fbe"
+source = "git+https://github.com/smearor/smearor-commons.git#135bfb97e1f97e8693a574806b570e850f55d57a"
 dependencies = [
  "serde",
 ]
@@ -4494,10 +4510,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.4",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5012,7 +5028,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ba52c9b05311f4f6e62d5d9d46f094bd6e84cb8df7b3ef952748d752a7d05"
 dependencies = [
  "unic-langid-impl",
- "unic-langid-macros",
 ]
 
 [[package]]
@@ -5023,30 +5038,6 @@ checksum = "dce1bf08044d4b7a94028c93786f8566047edc11110595914de93362559bc658"
 dependencies = [
  "serde",
  "tinystr",
-]
-
-[[package]]
-name = "unic-langid-macros"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5957eb82e346d7add14182a3315a7e298f04e1ba4baac36f7f0dbfedba5fc25"
-dependencies = [
- "proc-macro-hack",
- "tinystr",
- "unic-langid-impl",
- "unic-langid-macros-impl",
-]
-
-[[package]]
-name = "unic-langid-macros-impl"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1249a628de3ad34b821ecb1001355bca3940bcb2f88558f1a8bd82e977f75b5"
-dependencies = [
- "proc-macro-hack",
- "quote",
- "syn 2.0.119",
- "unic-langid-impl",
 ]
 
 [[package]]
@@ -5401,7 +5392,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
