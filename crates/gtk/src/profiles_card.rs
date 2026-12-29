@@ -18,9 +18,11 @@ use gtk4::Button;
 use gtk4::ColorDialog;
 use gtk4::ColorDialogButton;
 use gtk4::DrawingArea;
+use gtk4::FlowBox;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
+use gtk4::SelectionMode;
 use gtk4::ToggleButton;
 use gtk4::glib::ControlFlow;
 use gtk4::glib::SignalHandlerId;
@@ -32,17 +34,21 @@ use smearor_commons_drawing::CairoTarget;
 use smearor_commons_drawing::DrawIndicatorOps;
 use smearor_commons_drawing::StatusDot;
 use smearor_commons_geometry::Circle;
+use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::RotationRad;
 use smearor_commons_geometry::Size;
 use smearor_commons_geometry::Vec2;
 use tangible_objects_model::FigureColor;
 use tangible_objects_model::PatternId;
 use tangible_objects_model::PatternName;
 use tangible_objects_model::PinCount;
+use tangible_objects_model::TangibleRenderMode;
 use tangible_objects_model::TouchPointSlot;
 use tangible_objects_runtime::ControlCommand;
 
 use crate::folded_badge::count_badge;
+use crate::gui_mode::GuiMode;
 use crate::language_loader;
 use crate::metrics_card::meter_area;
 use crate::scene_palette::SceneColor;
@@ -76,6 +82,8 @@ struct ProfileRow {
     color: gtk4::ColorDialogButton,
     /// Current surface position cell.
     position: Label,
+    /// Compass dial - the tracked tangible's stabilized orientation.
+    compass: DrawingArea,
     /// Exact-match share meter - `Meter` fed from
     /// `SessionMetrics::patterns`, painted in the row's live accent
     /// color.
@@ -101,6 +109,7 @@ pub fn create_profiles_card(
         fl!(language_loader(), "col-enabled"),
         fl!(language_loader(), "col-color"),
         fl!(language_loader(), "col-position"),
+        fl!(language_loader(), "col-rotation"),
         fl!(language_loader(), "col-match"),
     ]
     .iter()
@@ -117,10 +126,122 @@ pub fn create_profiles_card(
         &fl!(language_loader(), "card-profiles-title"),
     );
 
+    // Mode toggles on top of the profile rows, mirroring the spells
+    // card's top row: the profile-bounds overlay (GUI.md §5 - no
+    // control command, the draw loop reads the flag directly), the
+    // training mode switch (`GuiMode::Training` capture view), and
+    // the points/form render toggles that map onto `s.render_mode`.
+    let toggles = FlowBox::new();
+    toggles.set_selection_mode(SelectionMode::None);
+    toggles.set_column_spacing(6);
+    toggles.set_row_spacing(6);
+    toggles.set_halign(Align::Start);
+    let bounds_toggle = ToggleButton::with_label(&fl!(language_loader(), "toggle-profile-bounds"));
+    bounds_toggle.set_active(
+        state
+            .lock()
+            .map(|s| s.profile_bounds_visible)
+            .unwrap_or_default(),
+    );
+    let state_bounds = state.clone();
+    // `lock()` lands every user write; the tick's sync blocks this
+    // signal so its `set_active` cannot re-enter the state lock.
+    let bounds_signal = bounds_toggle.connect_toggled(move |button| {
+        if let Ok(mut s) = state_bounds.lock() {
+            s.profile_bounds_visible = button.is_active();
+        }
+    });
+    toggles.insert(&bounds_toggle, -1);
+    let training = ToggleButton::with_label(&fl!(language_loader(), "profile-toggle-training"));
+    training.set_active(
+        state
+            .lock()
+            .map(|s| s.mode == GuiMode::Training)
+            .unwrap_or_default(),
+    );
+    let state_training = state.clone();
+    let training_signal = training.connect_toggled(move |button| {
+        if let Ok(mut s) = state_training.lock() {
+            s.mode = if button.is_active() {
+                GuiMode::Training
+            } else {
+                GuiMode::Live
+            };
+            s.stable_frames = 0;
+            s.stable = false;
+        }
+    });
+    toggles.insert(&training, -1);
+    // Points/form render toggles - a two-toggle view of
+    // `s.render_mode`: both active = Both, both off = Hidden.
+    let render_mode_of = |points: bool, form: bool| match (points, form) {
+        (true, true) => TangibleRenderMode::TouchPointsAndPhysicalGeometry,
+        (true, false) => TangibleRenderMode::TouchPoints,
+        (false, true) => TangibleRenderMode::PhysicalGeometry,
+        (false, false) => TangibleRenderMode::Hidden,
+    };
+    let (points_on, form_on) = match state.lock().map(|s| s.render_mode) {
+        Ok(TangibleRenderMode::TouchPoints) => (true, false),
+        Ok(TangibleRenderMode::PhysicalGeometry) => (false, true),
+        Ok(TangibleRenderMode::TouchPointsAndPhysicalGeometry) => (true, true),
+        Ok(TangibleRenderMode::Hidden) | Err(_) => (false, false),
+    };
+    let points = ToggleButton::with_label(&fl!(language_loader(), "profile-toggle-points"));
+    points.set_active(points_on);
+    let form = ToggleButton::with_label(&fl!(language_loader(), "profile-toggle-shape"));
+    form.set_active(form_on);
+    let state_points = state.clone();
+    let form_points = form.clone();
+    let points_signal = points.connect_toggled(move |button| {
+        if let Ok(mut s) = state_points.lock() {
+            s.render_mode = render_mode_of(button.is_active(), form_points.is_active());
+        }
+    });
+    let state_form = state.clone();
+    let points_form = points.clone();
+    let form_signal = form.connect_toggled(move |button| {
+        if let Ok(mut s) = state_form.lock() {
+            s.render_mode = render_mode_of(points_form.is_active(), button.is_active());
+        }
+    });
+    // Vertices (complete-graph edges) and rotation-marker overlays -
+    // GUI-local flags like the bounds toggle, read by the draw loop.
+    let vertices = ToggleButton::with_label(&fl!(language_loader(), "profile-toggle-vertices"));
+    vertices.set_active(state.lock().map(|s| s.vertices_visible).unwrap_or_default());
+    let state_vertices = state.clone();
+    let vertices_signal = vertices.connect_toggled(move |button| {
+        if let Ok(mut s) = state_vertices.lock() {
+            s.vertices_visible = button.is_active();
+        }
+    });
+    let rotation = ToggleButton::with_label(&fl!(language_loader(), "profile-toggle-rotation"));
+    rotation.set_active(
+        state
+            .lock()
+            .map(|s| s.rotation_marker_visible)
+            .unwrap_or_default(),
+    );
+    let state_rotation = state.clone();
+    let rotation_signal = rotation.connect_toggled(move |button| {
+        if let Ok(mut s) = state_rotation.lock() {
+            s.rotation_marker_visible = button.is_active();
+        }
+    });
+    toggles.insert(&points, -1);
+    toggles.insert(&vertices, -1);
+    toggles.insert(&form, -1);
+    toggles.insert(&rotation, -1);
+
     let rows: Rc<RefCell<Vec<ProfileRow>>> = Rc::new(RefCell::new(Vec::new()));
     let state_tick = state.clone();
     let rows_tick = rows.clone();
     let grid_tick = grid.clone();
+    let bounds_toggle_sync = bounds_toggle.clone();
+    let training_sync = training.clone();
+    let points_sync = points.clone();
+    let form_sync = form.clone();
+    let vertices_sync = vertices.clone();
+    let rotation_sync = rotation.clone();
     let last_signature = Rc::new(Cell::new(0u64));
     let mut last_stats: HashMap<PatternId, PatternStats> = HashMap::new();
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
@@ -138,6 +259,47 @@ pub fn create_profiles_card(
         let signature_changed = signature != last_signature.replace(signature);
         let enabled = s.profiles.iter().filter(|profile| profile.enabled).count();
         badge_count.set_label(&format!("{enabled} / {}", s.profiles.len()));
+        // Syncs block each toggle's `toggled` signal so `set_active`
+        // cannot re-enter the state lock the tick holds - the
+        // handlers use `lock()` so user clicks always land.
+        let bounds = s.profile_bounds_visible;
+        if bounds != bounds_toggle_sync.is_active() {
+            bounds_toggle_sync.block_signal(&bounds_signal);
+            bounds_toggle_sync.set_active(bounds);
+            bounds_toggle_sync.unblock_signal(&bounds_signal);
+        }
+        let figure_training = s.mode == GuiMode::Training;
+        if training_sync.is_active() != figure_training {
+            training_sync.block_signal(&training_signal);
+            training_sync.set_active(figure_training);
+            training_sync.unblock_signal(&training_signal);
+        }
+        let (want_points, want_form) = match s.render_mode {
+            TangibleRenderMode::TouchPoints => (true, false),
+            TangibleRenderMode::PhysicalGeometry => (false, true),
+            TangibleRenderMode::TouchPointsAndPhysicalGeometry => (true, true),
+            TangibleRenderMode::Hidden => (false, false),
+        };
+        if points_sync.is_active() != want_points {
+            points_sync.block_signal(&points_signal);
+            points_sync.set_active(want_points);
+            points_sync.unblock_signal(&points_signal);
+        }
+        if form_sync.is_active() != want_form {
+            form_sync.block_signal(&form_signal);
+            form_sync.set_active(want_form);
+            form_sync.unblock_signal(&form_signal);
+        }
+        if vertices_sync.is_active() != s.vertices_visible {
+            vertices_sync.block_signal(&vertices_signal);
+            vertices_sync.set_active(s.vertices_visible);
+            vertices_sync.unblock_signal(&vertices_signal);
+        }
+        if rotation_sync.is_active() != s.rotation_marker_visible {
+            rotation_sync.block_signal(&rotation_signal);
+            rotation_sync.set_active(s.rotation_marker_visible);
+            rotation_sync.unblock_signal(&rotation_signal);
+        }
         let mut rows = rows_tick.borrow_mut();
         if rows
             .iter()
@@ -224,6 +386,9 @@ pub fn create_profiles_card(
                     (share, accent)
                 });
                 match_meter.set_valign(Align::Center);
+                // Compass dial for the tracked orientation - needle
+                // direction follows the canvas's mm->screen mapping.
+                let compass = compass_area(state_tick.clone(), profile.pattern_id);
                 let row = index as i32 + 1;
                 grid.attach(&name, 0, row, 1, 1);
                 grid.attach(&pins, 1, row, 1, 1);
@@ -231,7 +396,8 @@ pub fn create_profiles_card(
                 grid.attach(&enabled, 3, row, 1, 1);
                 grid.attach(&color, 4, row, 1, 1);
                 grid.attach(&position, 5, row, 1, 1);
-                grid.attach(&match_meter, 6, row, 1, 1);
+                grid.attach(&compass, 6, row, 1, 1);
+                grid.attach(&match_meter, 7, row, 1, 1);
                 rows.push(ProfileRow {
                     id: profile.pattern_id,
                     name,
@@ -242,6 +408,7 @@ pub fn create_profiles_card(
                     enabled_pending,
                     color,
                     position,
+                    compass,
                     match_meter,
                 });
             }
@@ -254,6 +421,7 @@ pub fn create_profiles_card(
             }
             if signature_changed {
                 row.pins.queue_draw();
+                row.compass.queue_draw();
             }
             // Reflect the live color (declared `color=` or a
             // `SetProfileColor` from elsewhere).
@@ -372,6 +540,7 @@ pub fn create_profiles_card(
     });
 
     let body = GtkBox::new(Orientation::Vertical, 6);
+    body.append(&toggles);
     body.append(&grid);
     body.append(&save);
     (body, badge)
@@ -510,6 +679,101 @@ fn pins_area(state: Arc<Mutex<SharedState>>, id: PatternId, num_points: PinCount
                     let _ = cr.show_text(&label);
                 }
             }
+        }
+    });
+    area
+}
+
+/// Cell width of the `rotation` column.
+const COMPASS_WIDTH: i32 = 46;
+/// Drawing height of the compass cell.
+const COMPASS_HEIGHT: i32 = 38;
+/// Radius of the compass dial.
+const COMPASS_RADIUS: f64 = 11.0;
+/// Baseline of the degree label under the dial.
+const COMPASS_TEXT_BASELINE: f64 = 36.0;
+
+/// The `rotation` column cell - a compass dial whose needle points
+/// along the tracked tangible's stabilized orientation (the same
+/// slot-bound `rotation_rad` the live marker draws), with the degree
+/// value underneath. The needle maps the mm direction through the
+/// canvas's `mm_to_screen` transform so it matches the on-screen
+/// marker including display rotation; a square probe area keeps the
+/// direction scale-agnostic.
+fn compass_area(state: Arc<Mutex<SharedState>>, id: PatternId) -> DrawingArea {
+    let area = DrawingArea::new();
+    area.set_content_width(COMPASS_WIDTH);
+    area.set_content_height(COMPASS_HEIGHT);
+    let state_draw = state.clone();
+    area.set_draw_func(move |_area, cr, _width, _height| {
+        let Ok(s) = state_draw.lock() else {
+            return;
+        };
+        let center = Vec2::<Pixels>::new(COMPASS_WIDTH as f64 / 2.0, 13.0);
+        let dial = SceneColor::TouchDim.color();
+        cr.set_source_rgba(dial.r, dial.g, dial.b, dial.a);
+        cr.set_line_width(1.2);
+        cr.arc(
+            center.x,
+            center.y,
+            COMPASS_RADIUS,
+            0.0,
+            2.0 * std::f64::consts::PI,
+        );
+        let _ = cr.stroke();
+        let Some(tangible) = s.tracked.iter().find(|t| t.pattern_id == id) else {
+            // No figure on the table - a dimmed dash under the dial.
+            cr.set_font_size(9.0);
+            if let Ok(extent) = cr.text_extents("–") {
+                cr.move_to(
+                    COMPASS_WIDTH as f64 / 2.0 - extent.width() / 2.0,
+                    COMPASS_TEXT_BASELINE,
+                );
+                let _ = cr.show_text("–");
+            }
+            return;
+        };
+        let accent = crate::draw::match_color(&s.pattern_styles, id);
+        cr.set_source_rgba(accent.r, accent.g, accent.b, accent.a);
+        // Probe the mm direction through the screen transform - two
+        // points, the delta carries rotation and mirroring.
+        if let Some(calibration) = s.calibration {
+            let probe_area = Vec2::<Pixels>::new(100.0, 100.0);
+            let delta =
+                calibration.mm_to_screen(
+                    Vec2::<Millimeters>::from_polar(1.0, tangible.rotation_rad),
+                    probe_area,
+                    s.rotation,
+                ) - calibration.mm_to_screen(Vec2::<Millimeters>::ZERO, probe_area, s.rotation);
+            if delta.magnitude_f64() > 1e-6 {
+                let dir = delta.normalized();
+                let tip = center + dir * (COMPASS_RADIUS - 2.0);
+                cr.set_line_width(1.8);
+                cr.move_to(center.x, center.y);
+                cr.line_to(tip.x, tip.y);
+                let _ = cr.stroke();
+                for sign in [1.0_f64, -1.0] {
+                    let wing = tip
+                        + dir.rotated(RotationRad::new(std::f64::consts::PI + sign * 0.5)) * 5.0;
+                    cr.move_to(tip.x, tip.y);
+                    cr.line_to(wing.x, wing.y);
+                }
+                let _ = cr.stroke();
+            }
+        }
+        let degrees = format!(
+            "{:.0}°",
+            tangible.rotation_rad.to_degrees().rem_euclid(360.0)
+        );
+        let text_color = SceneColor::CoordText.color();
+        cr.set_source_rgba(text_color.r, text_color.g, text_color.b, text_color.a);
+        cr.set_font_size(9.0);
+        if let Ok(extent) = cr.text_extents(&degrees) {
+            cr.move_to(
+                COMPASS_WIDTH as f64 / 2.0 - extent.width() / 2.0,
+                COMPASS_TEXT_BASELINE,
+            );
+            let _ = cr.show_text(&degrees);
         }
     });
     area

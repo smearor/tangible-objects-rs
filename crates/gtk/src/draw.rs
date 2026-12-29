@@ -190,6 +190,8 @@ pub fn draw_scene(cr: &cairo::Context, size: Size<i32>, state: &Arc<Mutex<Shared
                 styles: &s.pattern_styles,
                 profile_bounds: s.profile_bounds_visible,
                 render_mode: s.render_mode,
+                vertices: s.vertices_visible,
+                rotation_marker: s.rotation_marker_visible,
                 canvas,
             },
             &to_screen,
@@ -1245,22 +1247,22 @@ fn pose_point(
 }
 
 /// Traces the declared physical outline of a match (pattern-space
-/// shape rotated by the match's `rotation_rad` onto the surface).
+/// shape mapped through the drawn `pose` onto the surface).
 fn draw_physical_shape(
     cr: &cairo::Context,
-    m: &PatternMatch,
     shape: &PhysicalShape,
+    pose: &FigurePose,
     to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
     to_radius: &impl Fn(Vec2<Millimeters>, Millimeters) -> Pixels,
     color: Color<f64>,
     alpha: Alpha,
 ) {
-    let screen_center = to_screen(&m.center);
+    let screen_center = to_screen(&pose.center);
     let (scx, scy) = (screen_center.x, screen_center.y);
-    let rad = m.rotation_rad.as_f64();
+    let rad = pose.rad;
     match shape {
         PhysicalShape::Circle { radius } => {
-            let r_px = to_radius(m.center, *radius).as_f64();
+            let r_px = to_radius(pose.center, *radius).as_f64();
             cr.arc(scx, scy, r_px, 0.0, 2.0 * std::f64::consts::PI);
         }
         PhysicalShape::Rectangle {
@@ -1287,7 +1289,7 @@ fn draw_physical_shape(
                     .collect(),
             };
             for (i, pt) in points.iter().enumerate() {
-                let p = to_screen(&pose_point(pt, &m.center, rad));
+                let p = to_screen(&pose_point(pt, &pose.center, rad));
                 if i == 0 {
                     cr.move_to(p.x, p.y);
                 } else {
@@ -1298,7 +1300,7 @@ fn draw_physical_shape(
         }
         PhysicalShape::Polygon { points } => {
             for (i, pt) in points.iter().enumerate() {
-                let p = to_screen(&pose_point(pt, &m.center, rad));
+                let p = to_screen(&pose_point(pt, &pose.center, rad));
                 if i == 0 {
                     cr.move_to(p.x, p.y);
                 } else {
@@ -1313,6 +1315,279 @@ fn draw_physical_shape(
     color.apply_alpha(cr, alpha * 0.75);
     cr.set_line_width(2.0);
     let _ = cr.stroke();
+}
+
+/// The figure's outline when the profile declares no
+/// [`PhysicalShape`]: a simple polygon through the pin geometry - the
+/// profile's `ref_points` mapped through the match pose when solved,
+/// else the measured contacts.
+fn draw_figure_outline(
+    cr: &cairo::Context,
+    m: &PatternMatch,
+    pose: &FigurePose,
+    touches: TouchSet<'_>,
+    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+    color: Color<f64>,
+    alpha: Alpha,
+) {
+    let positions = figure_outline_positions(m, pose, touches, to_screen);
+    if positions.len() < 3 {
+        return;
+    }
+    for (i, p) in positions.iter().enumerate() {
+        if i == 0 {
+            cr.move_to(p.x, p.y);
+        } else {
+            cr.line_to(p.x, p.y);
+        }
+    }
+    cr.close_path();
+    color.apply_alpha(cr, alpha * 0.12);
+    let _ = cr.fill_preserve();
+    color.apply_alpha(cr, alpha * 0.75);
+    cr.set_line_width(2.0);
+    let _ = cr.stroke();
+}
+
+/// A figure's drawn pose: the correspondence-fitted center plus the
+/// rotation every layer renders with.
+struct FigurePose {
+    /// Fitted figure center in millimeters (partial matches correct
+    /// the measured centroid for the missing pins).
+    center: Vec2<Millimeters>,
+    /// Drawn orientation in radians - the tracker's slot-bound
+    /// rotation, not the flapping per-frame estimate.
+    rad: f64,
+}
+
+impl FigurePose {
+    /// Resolves the drawn pose: stabilized rotation first, then the
+    /// center fitted under that rotation.
+    fn of(m: &PatternMatch, tracked: TrackedSet<'_>, touches: TouchSet<'_>) -> Self {
+        let rad = stable_rotation(m, tracked, &m.center).as_f64();
+        Self {
+            center: fitted_center(m, touches, rad),
+            rad,
+        }
+    }
+}
+
+/// The rotation a figure is drawn with: a live `TrackedTangible`
+/// carries the tracker's smoothed, slot-bound orientation - the raw
+/// `m.rotation_rad` re-solves the correspondence per frame and flips
+/// between equal-residual mappings on symmetric footprints
+/// (near-square pin sets). Nearest tracked figure of the same
+/// pattern within the pending window wins; without one the raw
+/// estimate stands.
+fn stable_rotation(
+    m: &PatternMatch,
+    tracked: TrackedSet<'_>,
+    center_mm: &Vec2<Millimeters>,
+) -> RotationRad {
+    tracked
+        .iter()
+        .filter(|tangible| tangible.pattern_id == m.pattern_id)
+        .filter(|tangible| tangible.center.distance(center_mm).as_f64() < 50.0)
+        .min_by(|a, b| {
+            a.center
+                .distance(center_mm)
+                .partial_cmp(&b.center.distance(center_mm))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+        .map(|tangible| tangible.rotation_rad)
+        .unwrap_or(m.rotation_rad)
+}
+
+/// The match's fitted figure center in millimeters. `m.center` is
+/// the centroid of the *genuinely matched* contacts - a partial
+/// match shifts it toward the surviving pins, and claimed pins never
+/// enter it at all. Solved frames vote the template center back out
+/// of each contact's ref pin (correspondence ∪ claims). Incumbent
+/// frames solve no correspondence: every bound contact takes a
+/// template pin by nearest distance - each ref *uniquely*, two
+/// contacts grabbing the same pin would bias the vote - and the
+/// assignment iterates until it settles under the stabilized
+/// rotation. A fully bound figure converges to the bound centroid:
+/// all template offsets sum to zero, so the symmetric alternatives
+/// agree on the center.
+fn fitted_center(m: &PatternMatch, touches: TouchSet<'_>, rad: f64) -> Vec2<Millimeters> {
+    let Some(refs) = &m.ref_points else {
+        return m.center;
+    };
+    let ref_center = Vec2::centroid(refs);
+    let offsets: Vec<Vec2<Millimeters>> = refs
+        .iter()
+        .map(|point| (*point - ref_center).rotated(RotationRad::new(rad)))
+        .collect();
+    let position_of = |index: usize| touches.as_slice().get(index).map(|touch| touch.pos);
+    if !m.correspondence.is_empty() {
+        let votes = m
+            .touch_indices
+            .corresponding(&m.correspondence)
+            .filter_map(|(touch_index, ref_index)| {
+                position_of(touch_index).map(|pos| (pos, Some(ref_index.as_usize())))
+            })
+            .chain(m.claimed_indices.0.iter().filter_map(|claim| {
+                position_of(claim.touch_index).map(|pos| (pos, Some(claim.ref_index.as_usize())))
+            }));
+        return vote_center(votes, &offsets).unwrap_or(m.center);
+    }
+    let bound: Vec<Vec2<Millimeters>> = m.all_indices().filter_map(&position_of).collect();
+    if bound.is_empty() {
+        return m.center;
+    }
+    let mut center = Vec2::centroid(&bound);
+    for _ in 0..4 {
+        let predicted: Vec<Vec2<Millimeters>> =
+            offsets.iter().map(|offset| center + *offset).collect();
+        let assigned = unique_assignment(&bound, &predicted);
+        let votes = bound
+            .iter()
+            .zip(&assigned)
+            .map(|(pos, ref_index)| (*pos, *ref_index));
+        let Some(next) = vote_center(votes, &offsets) else {
+            break;
+        };
+        center = next;
+    }
+    center
+}
+
+/// Greedy unique pairing of measured points onto template pins:
+/// closest pairs first, each template pin bound at most once.
+/// Returns the template ref index (or `None` when pins ran out) per
+/// measured point.
+fn unique_assignment(
+    measured: &[Vec2<Millimeters>],
+    predicted: &[Vec2<Millimeters>],
+) -> Vec<Option<usize>> {
+    let mut pairs: Vec<(f64, usize, usize)> = measured
+        .iter()
+        .enumerate()
+        .flat_map(|(touch, pos)| {
+            predicted
+                .iter()
+                .enumerate()
+                .map(move |(ref_index, predicted)| (pos.distance_f64(predicted), touch, ref_index))
+        })
+        .collect();
+    pairs.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    let mut assigned = vec![None; measured.len()];
+    let mut used = vec![false; predicted.len()];
+    for (_, touch, ref_index) in pairs {
+        if assigned[touch].is_none() && !used[ref_index] {
+            assigned[touch] = Some(ref_index);
+            used[ref_index] = true;
+        }
+    }
+    assigned
+}
+
+/// The mean of `position - rotated offset` over the votes - every
+/// bound contact votes the template center back out of its ref pin.
+fn vote_center(
+    votes: impl Iterator<Item = (Vec2<Millimeters>, Option<usize>)>,
+    offsets: &[Vec2<Millimeters>],
+) -> Option<Vec2<Millimeters>> {
+    let (mut sum_x, mut sum_y, mut count) = (0.0, 0.0, 0u32);
+    for (position, ref_index) in votes {
+        let Some(offset) = ref_index.and_then(|index| offsets.get(index)) else {
+            continue;
+        };
+        sum_x += position.x - offset.x;
+        sum_y += position.y - offset.y;
+        count += 1;
+    }
+    (count > 0).then(|| Vec2::new(sum_x / count as f64, sum_y / count as f64))
+}
+
+/// Predicted surface positions of the pins a partial match did not
+/// cover: ref indices absent from the solved correspondence, the
+/// completion claims and the geometric assignment of bound contacts
+/// onto the template pose, mapped through the match pose. A
+/// predicted pin landing on a bound contact is covered anyway - that
+/// contact *is* the pin, its ref identity just was never solved.
+/// Only predictions with no contact nearby are truly missing.
+fn missing_ref_positions(
+    m: &PatternMatch,
+    pose: &FigurePose,
+    touches: TouchSet<'_>,
+) -> Vec<Vec2<Millimeters>> {
+    let Some(refs) = &m.ref_points else {
+        return Vec::new();
+    };
+    let bound: Vec<Vec2<Millimeters>> = m
+        .all_indices()
+        .filter_map(|index| touches.as_slice().get(index))
+        .map(|touch| touch.pos)
+        .collect();
+    if bound.is_empty() {
+        return Vec::new();
+    }
+    let ref_center = Vec2::centroid(refs);
+    let predicted: Vec<Vec2<Millimeters>> = refs
+        .iter()
+        .map(|point| pose_point(&(*point - ref_center), &pose.center, pose.rad))
+        .collect();
+    let covered: HashSet<usize> = m
+        .correspondence
+        .iter()
+        .map(|index| index.as_usize())
+        .chain(
+            m.claimed_indices
+                .0
+                .iter()
+                .map(|claim| claim.ref_index.as_usize()),
+        )
+        .chain(unique_assignment(&bound, &predicted).into_iter().flatten())
+        .collect();
+    predicted
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| !covered.contains(index))
+        .map(|(_, point)| point)
+        .filter(|predicted| {
+            bound
+                .iter()
+                .all(|pos| pos.distance_f64(predicted) > MISSING_COVER_MM)
+        })
+        .collect()
+}
+
+/// A predicted pin position within this radius of a genuinely
+/// matched contact counts as covered by that contact - the pin is
+/// touched, its ref identity just was never solved.
+const MISSING_COVER_MM: f64 = 15.0;
+
+/// The matched figure's outline in screen pixels - angular-sorted
+/// around its centroid so the polygon stays simple regardless of the
+/// declaration order the pattern's `points` were captured in.
+fn figure_outline_positions(
+    m: &PatternMatch,
+    pose: &FigurePose,
+    touches: TouchSet<'_>,
+    to_screen: &impl Fn(&Vec2<Millimeters>) -> Vec2<Pixels>,
+) -> Vec<Vec2<Pixels>> {
+    let mut positions: Vec<Vec2<Pixels>> = if let Some(refs) = &m.ref_points {
+        let ref_center = Vec2::centroid(refs);
+        refs.iter()
+            .map(|p| to_screen(&pose_point(&(*p - ref_center), &pose.center, pose.rad)))
+            .collect()
+    } else {
+        m.all_indices()
+            .filter_map(|idx| match_pos(touches, to_screen, idx))
+            .collect()
+    };
+    let n = positions.len() as f64;
+    let cx = positions.iter().map(|p| p.x).sum::<f64>() / n;
+    let cy = positions.iter().map(|p| p.y).sum::<f64>() / n;
+    positions.sort_by(|a, b| {
+        (a.y - cy)
+            .atan2(a.x - cx)
+            .partial_cmp(&(b.y - cy).atan2(b.x - cx))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    positions
 }
 
 /// The declared profile color for `pattern_id`, falling back to the
@@ -1520,6 +1795,10 @@ struct LiveStyle<'a> {
     profile_bounds: bool,
     /// Which figure layers to draw.
     render_mode: TangibleRenderMode,
+    /// Complete-graph edge overlay flag.
+    vertices: bool,
+    /// 0° orientation wedge flag.
+    rotation_marker: bool,
     /// Canvas extent in pixels.
     canvas: Vec2<Pixels>,
 }
@@ -1540,23 +1819,31 @@ fn draw_live(
     // Collect matched indices.
     let mut matched_indices: HashSet<usize> = HashSet::new();
     for m in matches {
-        for &idx in &m.touch_indices {
+        for idx in m.all_indices() {
             matched_indices.insert(idx);
         }
     }
 
     // Profile bounding boxes - the Parameters card's debugging
     // toggle draws each matched figure's occupied extent (dashed).
+    // Partials span the full figure: the predicted positions of pins
+    // without a contact join the measured ones.
     if profile_bounds {
         for m in matches {
+            let pose = FigurePose::of(m, tracked, touches);
             let mut x_min = f64::INFINITY;
             let mut y_min = f64::INFINITY;
             let mut x_max = f64::NEG_INFINITY;
             let mut y_max = f64::NEG_INFINITY;
-            for &idx in &m.touch_indices {
-                let Some(p) = match_pos(touches, to_screen, idx) else {
-                    continue;
-                };
+            for p in m
+                .all_indices()
+                .filter_map(|idx| match_pos(touches, to_screen, idx))
+                .chain(
+                    missing_ref_positions(m, &pose, touches)
+                        .iter()
+                        .map(to_screen),
+                )
+            {
                 x_min = x_min.min(p.x);
                 y_min = y_min.min(p.y);
                 x_max = x_max.max(p.x);
@@ -1607,36 +1894,75 @@ fn draw_live(
         if n < 2 {
             continue;
         }
+        // The drawn pose couples the correspondence-fitted center
+        // (a partial match's measured centroid shifts toward the
+        // surviving pins) with the tracker's slot-bound rotation -
+        // the raw per-frame estimate flips between equal-residual
+        // mappings on symmetric footprints.
+        let pose = FigurePose::of(m, tracked, touches);
+        let center = to_screen(&pose.center);
+        let measured: Vec<Vec2<Pixels>> = m
+            .all_indices()
+            .filter_map(|idx| match_pos(touches, to_screen, idx))
+            .collect();
+        let missing: Vec<Vec2<Pixels>> = missing_ref_positions(m, &pose, touches)
+            .iter()
+            .map(to_screen)
+            .collect();
 
-        // Declared physical outline beneath the contact visuals.
-        if draw_shape
-            && let Some(shape) = styles
+        // Declared physical outline beneath the contact visuals -
+        // profiles without a `[shape]` fall back to a polygon through
+        // their pin geometry.
+        if draw_shape {
+            if let Some(shape) = styles
                 .iter()
                 .find(|style| style.pattern_id == m.pattern_id)
                 .and_then(|style| style.shape.as_ref())
-        {
-            draw_physical_shape(cr, m, shape, to_screen, to_radius, color, alpha);
+            {
+                draw_physical_shape(cr, shape, &pose, to_screen, to_radius, color, alpha);
+            } else {
+                draw_figure_outline(cr, m, &pose, touches, to_screen, color, alpha);
+            }
         }
 
-        if draw_points {
-            // Complete graph.
+        // Complete graph between the figure's contacts - the Profiles
+        // card's Vertices toggle (independent of the points layer).
+        // Edges incident to a missing pin dash toward its predicted
+        // position, and the pin itself gets a dashed ring.
+        if live.vertices {
             color.apply_alpha(cr, alpha * 0.5);
             cr.set_line_width(2.5);
-            for i in 0..n {
-                for j in (i + 1)..n {
-                    let (Some(p1), Some(p2)) = (
-                        match_pos(touches, to_screen, m.touch_indices[i]),
-                        match_pos(touches, to_screen, m.touch_indices[j]),
-                    ) else {
-                        continue;
-                    };
-                    cr.move_to(p1.x, p1.y);
-                    cr.line_to(p2.x, p2.y);
+            for i in 0..measured.len() {
+                for j in (i + 1)..measured.len() {
+                    cr.move_to(measured[i].x, measured[i].y);
+                    cr.line_to(measured[j].x, measured[j].y);
                     let _ = cr.stroke();
                 }
             }
+            if !missing.is_empty() {
+                cr.set_dash(&[6.0, 4.0], 0.0);
+                for (i, pos) in missing.iter().enumerate() {
+                    for (j, p) in measured.iter().chain(&missing).enumerate() {
+                        // Once per pair: skip the pin itself and every
+                        // missing-missing edge's second direction.
+                        if j >= measured.len() + i {
+                            continue;
+                        }
+                        cr.move_to(pos.x, pos.y);
+                        cr.line_to(p.x, p.y);
+                        let _ = cr.stroke();
+                    }
+                    cr.arc(pos.x, pos.y, 14.0, 0.0, 2.0 * PI);
+                    let _ = cr.stroke();
+                }
+                cr.set_dash(&[], 0.0);
+            }
+        }
 
-            // Touch points.
+        if draw_points {
+            // Touch points - claimed pins get a dashed ring: they are
+            // real contacts, but bound via missing-pin completion
+            // rather than the fingerprint itself.
             for &idx in &m.touch_indices {
                 let Some(p) = match_pos(touches, to_screen, idx) else {
                     continue;
@@ -1649,32 +1975,65 @@ fn draw_live(
                 cr.arc(p.x, p.y, 14.0, 0.0, 2.0 * PI);
                 let _ = cr.stroke();
             }
+            for idx in m.claimed_indices.touch_indices() {
+                let Some(p) = match_pos(touches, to_screen, idx) else {
+                    continue;
+                };
+                color.apply_alpha(cr, alpha);
+                cr.arc(p.x, p.y, 14.0, 0.0, 2.0 * PI);
+                let _ = cr.fill();
+                SceneColor::White.color().apply(cr);
+                cr.set_line_width(2.0);
+                cr.set_dash(&[3.0, 3.0], 0.0);
+                cr.arc(p.x, p.y, 14.0, 0.0, 2.0 * PI);
+                let _ = cr.stroke();
+                cr.set_dash(&[], 0.0);
+            }
         }
 
         // Figure extent in screen px - the name labels radially
-        // outside it, the 0° marker spans half of it.
-        let center = to_screen(&m.center);
-        let extent = m
-            .touch_indices
+        // outside it, the 0° marker reaches past it. Measured and
+        // predicted pin positions both count - a partial match keeps
+        // the figure's full reach.
+        let extent = measured
             .iter()
-            .filter_map(|&idx| match_pos(touches, to_screen, idx))
+            .chain(&missing)
             .map(|p| p.distance_f64(&center))
             .fold(0.0_f64, f64::max);
 
-        // 0° marker: a wedge along the pattern's orientation axis.
-        let tip_mm = m.center + Vec2::<Millimeters>::from_polar(1.0, m.rotation_rad);
+        // 0° marker: a wedge along the pattern's orientation axis,
+        // reaching past the profile bounds so a solid tangible body
+        // cannot hide the part drawn inside its own footprint.
+        let tip_mm = pose.center + Vec2::<Millimeters>::from_polar(1.0, RotationRad::new(pose.rad));
         let tip = to_screen(&tip_mm);
         let delta = tip - center;
-        if delta.magnitude_f64() > 1e-6 {
+        if live.rotation_marker && delta.magnitude_f64() > 1e-6 {
             let dir = delta.normalized();
-            let mark_end = center + dir * (extent * 0.5);
+            let mark_end = center + dir * (extent + 48.0);
             color.apply_alpha(cr, alpha * 0.9);
             cr.set_line_width(3.0);
             cr.move_to(center.x, center.y);
             cr.line_to(mark_end.x, mark_end.y);
             let _ = cr.stroke();
-            cr.arc(mark_end.x, mark_end.y, 4.0, 0.0, 2.0 * PI);
-            let _ = cr.fill();
+            // Arrowhead: two wings swept back from the tip.
+            for sign in [1.0_f64, -1.0] {
+                let wing = mark_end + dir.rotated(RotationRad::new(PI + sign * 0.45)) * 14.0;
+                cr.move_to(mark_end.x, mark_end.y);
+                cr.line_to(wing.x, wing.y);
+            }
+            let _ = cr.stroke();
+            // Orientation in degrees, centered just past the tip.
+            cr.select_font_face("Sans", FontSlant::Normal, FontWeight::Bold);
+            cr.set_font_size(13.0);
+            let degrees = format!("{:.0}°", pose.rad.to_degrees().rem_euclid(360.0));
+            if let Ok(extents) = cr.text_extents(&degrees) {
+                let label = mark_end + dir * 26.0;
+                cr.move_to(
+                    label.x - extents.width() / 2.0,
+                    label.y + extents.height() / 2.0,
+                );
+                let _ = cr.show_text(&degrees);
+            }
         }
 
         // Name: radial label outside the figure extent, rotated for

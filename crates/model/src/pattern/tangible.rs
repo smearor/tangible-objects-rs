@@ -193,7 +193,10 @@ impl TangiblePattern {
             rotation_rad: points.rotation_of(&center),
             touch_indices: combo.into(),
             correspondence: RefIndices::default(),
-            ref_points: None,
+            // Incumbent re-matches never call `resolve_correspondence`
+            // but still carry the geometry - pose consumers (missing-pin
+            // prediction, fitted center) anchor on claims there.
+            ref_points: self.ref_points.clone(),
             partial,
             claimed_indices: claimed,
             score: None,

@@ -14,7 +14,6 @@ use gtk4::Box as GtkBox;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
-use gtk4::Separator;
 use gtk4::ToggleButton;
 use gtk4::glib::ControlFlow;
 use gtk4::prelude::*;
@@ -52,9 +51,8 @@ impl<T: Copy + PartialEq> Row<T> {
     }
 }
 
-/// Builds the parameters-card content: six `label | buttons` rows and
-/// the GUI-local profile-bounds debugging toggle (GUI.md §5's
-/// "profile bounding boxes on/off").
+/// Builds the parameters-card content: six `label | buttons` rows
+/// plus the GUI-local signature-hysteresis spin (GUI.md §5).
 pub fn create_parameters_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     let grid = Grid::new();
     grid.set_column_spacing(12);
@@ -176,22 +174,6 @@ pub fn create_parameters_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     let hysteresis_sync = hysteresis.clone();
     grid.attach(&hysteresis, 1, 6, 1, 1);
 
-    // GUI-local display toggle (GUI.md §5: no control command needed).
-    let bounds_toggle = ToggleButton::with_label(&fl!(language_loader(), "toggle-profile-bounds"));
-    let bounds_toggle_sync = bounds_toggle.clone();
-    bounds_toggle.set_active(
-        state
-            .lock()
-            .map(|s| s.profile_bounds_visible)
-            .unwrap_or_default(),
-    );
-    let state_bounds = state.clone();
-    bounds_toggle.connect_toggled(move |button| {
-        if let Ok(mut s) = state_bounds.try_lock() {
-            s.profile_bounds_visible = button.is_active();
-        }
-    });
-
     let state_sync = state.clone();
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         // Read under lock, drop the guard BEFORE `Row::sync` -
@@ -207,7 +189,6 @@ pub fn create_parameters_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         let stability_frames = s.filter_stability;
         let legacy_mode = s.legacy_mode;
         let margin = s.edge_margin;
-        let bounds = s.profile_bounds_visible;
         let signature_hysteresis = s.signature_hysteresis.as_f64();
         drop(s);
         completion_mode.sync(mode);
@@ -219,16 +200,11 @@ pub fn create_parameters_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
         if !hysteresis_sync.has_focus() && hysteresis_sync.value() != signature_hysteresis {
             hysteresis_sync.set_value(signature_hysteresis);
         }
-        if bounds != bounds_toggle_sync.is_active() {
-            bounds_toggle_sync.set_active(bounds);
-        }
         ControlFlow::Continue
     });
 
     let body = GtkBox::new(Orientation::Vertical, 6);
     body.append(&grid);
-    body.append(&Separator::new(Orientation::Horizontal));
-    body.append(&bounds_toggle);
     body
 }
 

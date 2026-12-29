@@ -1,5 +1,6 @@
 use smearor_commons_geometry::Millimeters;
 use smearor_commons_geometry::QuarterTurn;
+use smearor_commons_geometry::Turn;
 use smearor_commons_geometry::Vec2;
 use std::fmt;
 use std::str::FromStr;

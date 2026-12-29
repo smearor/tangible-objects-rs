@@ -104,7 +104,8 @@ pub fn create_visualization_card(
             TangibleRenderMode::PhysicalGeometry => {
                 TangibleRenderMode::TouchPointsAndPhysicalGeometry
             }
-            TangibleRenderMode::TouchPointsAndPhysicalGeometry => TangibleRenderMode::TouchPoints,
+            TangibleRenderMode::TouchPointsAndPhysicalGeometry => TangibleRenderMode::Hidden,
+            TangibleRenderMode::Hidden => TangibleRenderMode::TouchPoints,
         };
     });
     toggles.append(&render_btn);
@@ -193,6 +194,7 @@ pub fn create_visualization_card(
             TangibleRenderMode::TouchPointsAndPhysicalGeometry => {
                 fl!(language_loader(), "render-mode-both")
             }
+            TangibleRenderMode::Hidden => fl!(language_loader(), "render-mode-hidden"),
         });
         ControlFlow::Continue
     });

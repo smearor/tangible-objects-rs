@@ -9,7 +9,6 @@
 //! [`GuiHooks`] so this crate never links the daemon crate.
 
 mod background_alpha;
-mod calibration_card;
 mod calibration_source;
 mod card_layout;
 mod dead_zone_ring;
@@ -285,13 +284,6 @@ pub fn run_gui(
                 None,
             ),
             (
-                "calibration",
-                calibration_card::create_calibration_card(&state_app),
-                fl!(language_loader(), "card-calibration-title"),
-                CardAnchor::Center,
-                None,
-            ),
-            (
                 "metrics",
                 metrics_card::create_metrics_card(&state_app),
                 fl!(language_loader(), "card-metrics-title"),
@@ -564,7 +556,10 @@ pub fn run_gui(
              .badge-fab { border-radius: 50%; min-width: 92px; min-height: 92px; padding: 0; \
              border: 2px solid alpha(@theme_fg_color, 0.8); background-color: alpha(@theme_bg_color, 0.5); } \
              .menu-group-header { font-size: 0.8em; font-weight: bold; opacity: 0.65; margin-top: 10px; margin-bottom: 2px; } \
-             .menu-group-header:first-child { margin-top: 0; }",
+             .menu-group-header:first-child { margin-top: 0; } \
+             .menu-badge { border-radius: 50%; min-width: 22px; min-height: 22px; padding: 0; \
+             font-size: 0.75em; font-weight: bold; \
+             border: 1px solid alpha(@theme_fg_color, 0.6); background-color: alpha(@theme_bg_color, 0.5); }",
         );
         if let Some(display) = Display::default() {
             gtk4::style_context_add_provider_for_display(

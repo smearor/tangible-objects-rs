@@ -159,7 +159,11 @@ pub fn create_spells_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
             .unwrap_or_default(),
     );
     let state_training = state.clone();
-    training.connect_toggled(move |button| {
+    let training_signal = training.connect_toggled(move |button| {
+        // `lock()` lands every user write; the tick's sync blocks
+        // this signal so its `set_active` cannot re-enter the state
+        // lock (a blocking lock() re-entered from the tick would
+        // self-deadlock the main thread).
         if let Ok(mut s) = state_training.lock() {
             s.mode = if button.is_active() {
                 GuiMode::SpellTraining
@@ -193,7 +197,9 @@ pub fn create_spells_card(state: &Arc<Mutex<SharedState>>) -> (GtkBox, GtkBox) {
         }
         let spell_training = s.mode == GuiMode::SpellTraining;
         if training_tick.is_active() != spell_training {
+            training_tick.block_signal(&training_signal);
             training_tick.set_active(spell_training);
+            training_tick.unblock_signal(&training_signal);
         }
         let enabled = s.spell_rows.iter().filter(|spell| spell.enabled).count();
         let badge = format!("{enabled} / {}", s.spell_rows.len());

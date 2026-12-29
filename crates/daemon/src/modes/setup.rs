@@ -251,7 +251,9 @@ pub fn load_field_sets(path: Option<&str>) -> Vec<FieldSet> {
 /// known touchscreen is attached.
 pub fn resolve_device(device: Option<String>, profiles_dir: Option<&Path>) -> Result<PathBuf> {
     if let Some(path) = device {
-        return Ok(PathBuf::from(path));
+        let path = PathBuf::from(path);
+        warn_unless_multitouch(&path);
+        return Ok(path);
     }
     let mut registry = DeviceRegistry::builtin();
     if let Some(dir) = profiles_dir {
@@ -268,6 +270,26 @@ pub fn resolve_device(device: Option<String>, profiles_dir: Option<&Path>) -> Re
         entry.path.display()
     );
     Ok(entry.path)
+}
+
+/// Warns when an explicit `--device` path is not a multitouch device.
+///
+/// Event node numbers are not stable across reboots and re-plugs - a
+/// stale `--device /dev/input/eventN` silently opens whatever now sits
+/// there, which otherwise only surfaces as "no calibration" on the GUI.
+/// An unreadable path is left to the mode's own open error.
+fn warn_unless_multitouch(path: &Path) {
+    let Ok(device) = TouchDevice::open(path) else {
+        return;
+    };
+    if !device.is_multitouch() {
+        warn!(
+            "--device {} ({}) is not a multitouch device - event nodes are not stable, \
+             check --list or use a stable /dev/input/by-id/ path",
+            path.display(),
+            device.name().unwrap_or("(unknown)")
+        );
+    }
 }
 
 /// Lists all `/dev/input/eventX` devices with names and multitouch markers.

@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use floating_board::BoardError;
 use floating_board::CardId;
@@ -19,12 +20,15 @@ use gtk4::Image;
 use gtk4::Label;
 use gtk4::Orientation;
 use gtk4::ToggleButton;
+use gtk4::glib::ControlFlow;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
 use smearor_commons_layout::LayoutError;
+use tangible_objects_model::FilterMode;
 use tangible_objects_runtime::ControlCommand;
 use tracing::warn;
 
+use crate::calibration_source::CalibrationSource;
 use crate::card_layout::arrange_strategy;
 use crate::language_loader;
 use crate::shared_state::SharedState;
@@ -48,12 +52,52 @@ const MENU_GROUPS: &[(&str, &[&str])] = &[
         "menu-group-content",
         &["profiles", "seats", "field-sets", "dead-zones", "spells"],
     ),
-    (
-        "menu-group-setup",
-        &["calibration", "device", "filter", "parameters"],
-    ),
+    ("menu-group-setup", &["device", "filter", "parameters"]),
     ("menu-group-training", &["training", "spell-training"]),
 ];
+
+/// Card ids whose menu toggle carries a live badge on its trailing
+/// edge - a count or a mode letter refreshed by the badge tick.
+const BADGED_CARDS: &[&str] = &[
+    "touches",
+    "dead-zones",
+    "field-sets",
+    "profiles",
+    "seats",
+    "spells",
+    "device",
+    "filter",
+];
+
+/// The badge text for a [`BADGED_CARDS`] menu entry: live counts for
+/// the data cards, a calibration-source letter for the device card
+/// and a mode letter for the filter card. The letters abbreviate the
+/// English names - `gUarded` takes "U" to stay distinct from `Gated`.
+fn badge_text(state: &SharedState, card_id: &str) -> String {
+    match card_id {
+        "touches" => state.touches.len().to_string(),
+        "dead-zones" => state.dead_zones.len().to_string(),
+        "field-sets" => state.field_sets.len().to_string(),
+        "profiles" => state.profiles.len().to_string(),
+        "seats" => state.seat_sessions.len().to_string(),
+        "spells" => state.spells.len().to_string(),
+        "device" => match state.calibration_source {
+            Some(CalibrationSource::Device) => "D",
+            Some(CalibrationSource::Profile) => "P",
+            None => "–",
+        }
+        .to_string(),
+        "filter" => match state.filter_mode {
+            FilterMode::Off => "O",
+            FilterMode::Immediate => "I",
+            FilterMode::Gated => "G",
+            FilterMode::Guarded => "U",
+            FilterMode::TangiblesOnly => "T",
+        }
+        .to_string(),
+        _ => String::new(),
+    }
+}
 
 /// Builds the menu-card content (toggle list plus Arrange action) and
 /// its folded-content FAB. The list rebuilds on
@@ -74,10 +118,12 @@ pub(crate) fn create_menu_card(
     let outer = GtkBox::new(Orientation::Vertical, 6);
     let body = GtkBox::new(Orientation::Vertical, 4);
     let toggles: Rc<RefCell<Vec<(CardId, ToggleButton)>>> = Rc::new(RefCell::new(Vec::new()));
+    let badges: Rc<RefCell<Vec<(CardId, Label)>>> = Rc::new(RefCell::new(Vec::new()));
 
     let rebuild = {
         let board = board.clone();
         let toggles = toggles.clone();
+        let badges = badges.clone();
         let body = body.clone();
         Rc::new(move || {
             while let Some(child) = body.first_child() {
@@ -85,9 +131,27 @@ pub(crate) fn create_menu_card(
             }
             let mut toggles = toggles.borrow_mut();
             toggles.clear();
+            let mut badges = badges.borrow_mut();
+            badges.clear();
             let mut append_toggle = |card: &floating_board::Card| {
                 let id = card.id();
-                let button = ToggleButton::with_label(&card.title());
+                let button = ToggleButton::new();
+                // Badged entries carry a round live counter on the
+                // toggle's trailing edge (`.menu-badge`) - the badge
+                // tick fills the text.
+                if BADGED_CARDS.contains(&id.as_str()) {
+                    let row = GtkBox::new(Orientation::Horizontal, 6);
+                    let label = Label::new(Some(&card.title()));
+                    label.set_hexpand(true);
+                    row.append(&label);
+                    let badge = Label::new(None);
+                    badge.add_css_class("menu-badge");
+                    row.append(&badge);
+                    button.set_child(Some(&row));
+                    badges.push((id.clone(), badge));
+                } else {
+                    button.set_label(&card.title());
+                }
                 button.set_active(board.is_card_visible(&id).unwrap_or(true));
                 let board_click = board.clone();
                 let id_click = id.clone();
@@ -139,6 +203,24 @@ pub(crate) fn create_menu_card(
     };
 
     rebuild();
+
+    // Badge tick: refresh the counters and the filter-mode letter at
+    // 10 Hz - same cadence the data cards use for their own updates.
+    let badges_tick = badges.clone();
+    let state_badges = state.clone();
+    gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
+        let s = match state_badges.lock() {
+            Ok(s) => s,
+            Err(_) => return ControlFlow::Continue,
+        };
+        for (id, badge) in badges_tick.borrow().iter() {
+            let text = badge_text(&s, id.as_str());
+            if badge.label() != text {
+                badge.set_label(&text);
+            }
+        }
+        ControlFlow::Continue
+    });
 
     // A card added or removed later (training mode) rebuilds the list.
     let rebuild_added = rebuild.clone();

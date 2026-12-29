@@ -20,4 +20,7 @@ pub enum TangibleRenderMode {
     /// view.
     #[default]
     TouchPointsAndPhysicalGeometry,
+    /// Neither layer - the figure renders no contact visuals and no
+    /// outline (name/vertex/rotation overlays stay independent).
+    Hidden,
 }

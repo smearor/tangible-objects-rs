@@ -48,23 +48,28 @@ impl TouchDevice {
         }
     }
 
+    /// Whether the device speaks multitouch protocol type B (has the
+    /// `ABS_MT_SLOT` axis) - the same check [`DeviceEntry::is_multitouch`]
+    /// reports in [`TouchDevice::enumerate`].
+    pub fn is_multitouch(&self) -> bool {
+        self.device
+            .supported_absolute_axes()
+            .map(|axes| axes.contains(evdev::AbsoluteAxisCode::ABS_MT_SLOT))
+            .unwrap_or(false)
+    }
+
     /// Lists all `/dev/input/event*` devices that can be opened.
     pub fn enumerate() -> Vec<DeviceEntry> {
         let mut entries = Vec::new();
         for index in 0..32 {
             let path = PathBuf::from(format!("/dev/input/event{index}"));
-            if let Ok(device) = evdev::Device::open(&path) {
-                let name = device.name().unwrap_or("(unknown)").to_string();
-                let is_multitouch = device
-                    .supported_absolute_axes()
-                    .map(|axes| axes.contains(evdev::AbsoluteAxisCode::ABS_MT_SLOT))
-                    .unwrap_or(false);
+            if let Ok(device) = Self::open(&path) {
                 entries.push(DeviceEntry {
                     path,
-                    name,
-                    vendor: device.input_id().vendor(),
-                    product: device.input_id().product(),
-                    is_multitouch,
+                    name: device.name().unwrap_or("(unknown)").to_string(),
+                    vendor: device.inner().input_id().vendor(),
+                    product: device.inner().input_id().product(),
+                    is_multitouch: device.is_multitouch(),
                 });
             }
         }

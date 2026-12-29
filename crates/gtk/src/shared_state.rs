@@ -260,6 +260,12 @@ pub struct SharedState {
     /// Which layers the live view draws per matched tangible
     /// (GUI-local toggle on the visualization card).
     pub render_mode: TangibleRenderMode,
+    /// Draws the complete-graph edges between a matched figure's
+    /// contacts (GUI-local toggle, Profiles card).
+    pub vertices_visible: bool,
+    /// Draws the 0° orientation wedge of every matched figure
+    /// (GUI-local toggle, Profiles card).
+    pub rotation_marker_visible: bool,
     /// Declared profile styles (color/shape) keyed like
     /// `engine.patterns()` - the draw loop colors figures and outlines
     /// physical shapes from it.
@@ -455,6 +461,8 @@ impl SharedState {
             filter_stability: 0,
             profile_bounds_visible: false,
             render_mode: TangibleRenderMode::default(),
+            vertices_visible: true,
+            rotation_marker_visible: true,
             pattern_styles: Vec::new(),
             incoming_contacts: ContactCount::default(),
             edge_filtered: ContactCount::default(),
@@ -810,6 +818,8 @@ impl SharedState {
                 &self.last_spell.as_ref().map(|(matched, _)| matched),
                 &self.field_set_wanted,
                 &self.field_set_hidden,
+                &self.vertices_visible,
+                &self.rotation_marker_visible,
             ),
             (
                 &self.edge_margin_visible,

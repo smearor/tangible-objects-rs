@@ -9,12 +9,16 @@ use std::time::Duration;
 
 use gtk4::Align;
 use gtk4::Box as GtkBox;
+use gtk4::FlowBox;
 use gtk4::Grid;
 use gtk4::Label;
 use gtk4::Orientation;
+use gtk4::SelectionMode;
+use gtk4::ToggleButton;
 use gtk4::glib::ControlFlow;
 use gtk4::prelude::*;
 use i18n_embed_fl::fl;
+use tangible_objects_runtime::ControlCommand;
 
 use crate::language_loader;
 use crate::sankey::feed_sankey;
@@ -77,17 +81,59 @@ pub fn create_touches_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     empty_label.set_visible(false);
     grid.attach(&empty_label, 0, 1, 3, 1);
 
+    // Toggle row on top of the contact rows, mirroring the profiles
+    // card's top row: the positions overlay switch sends the same
+    // `SetPositionsVisible` command the visualization card's toggle
+    // does - both stay in sync through the shared state the device
+    // loop writes back.
+    let toggles = FlowBox::new();
+    toggles.set_selection_mode(SelectionMode::None);
+    toggles.set_column_spacing(6);
+    toggles.set_row_spacing(6);
+    toggles.set_halign(Align::Start);
+    let positions = ToggleButton::with_label(&fl!(language_loader(), "toggle-positions"));
+    positions.set_active(
+        state
+            .lock()
+            .map(|s| s.positions_visible)
+            .unwrap_or_default(),
+    );
+    let state_positions = state.clone();
+    // `lock()` lands every user write; the tick's sync blocks this
+    // signal so its `set_active` cannot re-enter the state lock.
+    let positions_signal = positions.connect_toggled(move |button| {
+        if let Ok(s) = state_positions.lock()
+            && let Some(handle) = &s.command_handle
+        {
+            handle
+                .try_send_command(ControlCommand::SetPositionsVisible(button.is_active()))
+                .ok();
+        }
+    });
+    toggles.insert(&positions, -1);
+
     let rows: Rc<RefCell<Vec<TouchRow>>> = Rc::new(RefCell::new(Vec::new()));
     let (sankey, sankey_flows) = sankey_area();
     let state_tick = state.clone();
     let rows_tick = rows.clone();
     let grid_tick = grid.clone();
     let sankey_tick = sankey.clone();
+    let positions_tick = positions.clone();
+    let mut positions_applied = positions.is_active();
     gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
         let s = match state_tick.lock() {
             Ok(s) => s,
             Err(_) => return ControlFlow::Continue,
         };
+        // Command-path sync: only a changed flag re-applies the
+        // button - a user click whose command is still in flight to
+        // the device loop is not reverted.
+        if s.positions_visible != positions_applied {
+            positions_applied = s.positions_visible;
+            positions_tick.block_signal(&positions_signal);
+            positions_tick.set_active(positions_applied);
+            positions_tick.unblock_signal(&positions_signal);
+        }
         let mut rows = rows_tick.borrow_mut();
         // One chunk is always reserved ahead: reaching the current
         // capacity appends another chunk instead of resizing the card
@@ -132,6 +178,7 @@ pub fn create_touches_card(state: &Arc<Mutex<SharedState>>) -> GtkBox {
     });
 
     let body = GtkBox::new(Orientation::Vertical, 0);
+    body.append(&toggles);
     body.append(&grid);
     body.append(&sankey);
     body
