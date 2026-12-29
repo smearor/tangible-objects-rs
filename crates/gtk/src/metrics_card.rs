@@ -31,6 +31,7 @@ use smearor_commons_drawing::Sparkline;
 use smearor_commons_drawing::StatusDot;
 use smearor_commons_geometry::Circle;
 use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Interval;
 use smearor_commons_geometry::Pixels;
 use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::Size;
@@ -253,7 +254,7 @@ fn sparkline_area(history: Rc<RefCell<VecDeque<f64>>>) -> DrawingArea {
                 color,
                 Pixels::new(1.5),
             )
-            .with_range(0.0, top)
+            .with_range(Interval::new(0.0, top))
             .with_fill(color.with_alpha(0.2)),
         );
     });
