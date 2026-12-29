@@ -1,2 +1,2 @@
-window.ALL_CRATES = ["export_schema","tangible_objects","tangible_objects_analysis","tangible_objects_cli","tangible_objects_client","tangible_objects_dbus","tangible_objects_engine","tangible_objects_graphql","tangible_objects_gtk","tangible_objects_mcp","tangible_objects_model","tangible_objects_runtime","tangible_objects_tui"];
-//{"start":21,"fragment_lengths":[15,19,28,23,26,24,26,27,23,23,25,27,23]}
+window.ALL_CRATES = [{"c":"export_schema"},{"c":"tangible_objects"},{"c":"tangible_objects_analysis"},{"c":"tangible_objects_cli"},{"c":"tangible_objects_client"},{"c":"tangible_objects_dbus"},{"c":"tangible_objects_engine"},{"c":"tangible_objects_graphql"},{"c":"tangible_objects_gtk"},{"c":"tangible_objects_mcp"},{"c":"tangible_objects_model"},{"c":"tangible_objects_runtime"},{"c":"tangible_objects_tui"}];
+//{"start":21,"fragment_lengths":[21,25,34,29,32,30,32,33,29,29,31,33,29]}
