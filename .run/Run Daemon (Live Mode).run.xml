@@ -1,7 +1,7 @@
 <component name="ProjectRunConfigurationManager">
   <configuration default="false" name="Run Daemon (Live Mode)" type="CargoCommandRunConfiguration" factoryName="Cargo Command">
     <option name="buildProfileId" value="dev" />
-    <option name="command" value="run --package tangible-objects --bin tangible-objects -- --live --graphql-listen 127.0.0.1:8080 --mcp-listen 127.0.0.1:8090 --profiles profiles/" />
+    <option name="command" value="run --package tangible-objects --bin tangible-objects -- --live --graphql-listen 127.0.0.1:8080 --mcp-listen 127.0.0.1:8090 --dbus --profiles profiles/" />
     <option name="workingDirectory" value="file://$PROJECT_DIR$" />
     <envs />
     <option name="emulateTerminal" value="true" />
