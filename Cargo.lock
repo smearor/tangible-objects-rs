@@ -3845,6 +3845,7 @@ source = "git+https://github.com/smearor/smearor-commons.git#179f0e493b08ae9237a
 dependencies = [
  "gtk4",
  "serde",
+ "smearor-commons-color",
  "smearor-commons-geometry",
 ]
 
@@ -3885,7 +3886,10 @@ name = "smearor-commons-daemon"
 version = "0.1.0"
 source = "git+https://github.com/smearor/smearor-commons.git#179f0e493b08ae9237a014421e17590b7dc427fb"
 dependencies = [
+ "gio",
+ "glib",
  "serde",
+ "smearor-commons-contract",
  "smearor-commons-xdg",
  "thiserror 2.0.28",
  "tokio",
@@ -3997,6 +4001,7 @@ name = "smearor-commons-timing"
 version = "0.1.0"
 source = "git+https://github.com/smearor/smearor-commons.git#179f0e493b08ae9237a014421e17590b7dc427fb"
 dependencies = [
+ "glib",
  "serde",
 ]
 
@@ -4006,6 +4011,65 @@ version = "0.1.0"
 source = "git+https://github.com/smearor/smearor-commons.git#179f0e493b08ae9237a014421e17590b7dc427fb"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "smearor-presentation"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-presentation.git#a2581c5f2e46a57b105ccd8f070f17f677bbedc7"
+dependencies = [
+ "glib",
+ "gtk4",
+ "gtk4-layer-shell 0.9.0",
+ "smearor-commons-contract",
+ "smearor-commons-geometry",
+ "smearor-commons-layer",
+ "smearor-presentation-model",
+ "tracing",
+]
+
+[[package]]
+name = "smearor-presentation-dbus"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-presentation.git#a2581c5f2e46a57b105ccd8f070f17f677bbedc7"
+dependencies = [
+ "glib",
+ "gtk4",
+ "smearor-commons-contract",
+ "smearor-commons-daemon",
+ "smearor-commons-geometry",
+ "smearor-commons-layer",
+ "smearor-presentation",
+ "smearor-presentation-model",
+ "tracing",
+]
+
+[[package]]
+name = "smearor-presentation-model"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-presentation.git#a2581c5f2e46a57b105ccd8f070f17f677bbedc7"
+dependencies = [
+ "serde",
+ "smearor-commons-contract",
+ "smearor-commons-geometry",
+ "smearor-commons-layer",
+ "thiserror 2.0.28",
+]
+
+[[package]]
+name = "smearor-rotation-dbus"
+version = "0.3.0"
+source = "git+https://github.com/smearor/smearor-wrot-rotation.git#6dbeb229668aaa635986c6e012f474f209c41c36"
+dependencies = [
+ "glib",
+ "gtk4",
+ "smearor-commons-contract",
+ "smearor-commons-daemon",
+ "smearor-commons-geometry",
+ "smearor-commons-timing",
+ "smearor-rotation-model",
+ "smearor-wrot-rotation",
+ "tracing",
 ]
 
 [[package]]
@@ -4029,6 +4093,111 @@ dependencies = [
  "glib",
  "gtk4",
  "tracing",
+]
+
+[[package]]
+name = "smearor-shell"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-shell.git#ba9baa508da9bcd725aac5b212d31b1bc85c111e"
+dependencies = [
+ "gtk4",
+ "smearor-presentation",
+ "smearor-presentation-dbus",
+ "smearor-rotation-dbus",
+ "smearor-theme",
+ "smearor-theme-dbus",
+ "smearor-translucency",
+ "smearor-translucency-dbus",
+ "smearor-wrot-rotation",
+ "tracing",
+]
+
+[[package]]
+name = "smearor-theme"
+version = "0.2.0"
+source = "git+https://github.com/smearor/smearor-theme.git#c96947672e948cab7a7b5778210924e01685693c"
+dependencies = [
+ "glib",
+ "gtk4",
+ "smearor-commons-color",
+ "smearor-commons-contract",
+ "smearor-theme-model",
+ "thiserror 2.0.28",
+ "tracing",
+]
+
+[[package]]
+name = "smearor-theme-dbus"
+version = "0.2.0"
+source = "git+https://github.com/smearor/smearor-theme.git#c96947672e948cab7a7b5778210924e01685693c"
+dependencies = [
+ "glib",
+ "gtk4",
+ "smearor-commons-color",
+ "smearor-commons-contract",
+ "smearor-commons-daemon",
+ "smearor-theme",
+ "smearor-theme-model",
+ "thiserror 2.0.28",
+ "tracing",
+]
+
+[[package]]
+name = "smearor-theme-model"
+version = "0.2.0"
+source = "git+https://github.com/smearor/smearor-theme.git#c96947672e948cab7a7b5778210924e01685693c"
+dependencies = [
+ "glib",
+ "gtk4",
+ "serde",
+ "smearor-commons-color",
+ "smearor-commons-contract",
+ "thiserror 2.0.28",
+]
+
+[[package]]
+name = "smearor-translucency"
+version = "0.2.0"
+source = "git+https://github.com/smearor/smearor-translucency.git#462fefa50275742a36d87fb425d0bca0ea4fe7fa"
+dependencies = [
+ "glib",
+ "gtk4",
+ "smearor-commons-animation",
+ "smearor-commons-color",
+ "smearor-commons-contract",
+ "smearor-commons-timing",
+ "smearor-translucency-model",
+]
+
+[[package]]
+name = "smearor-translucency-dbus"
+version = "0.2.0"
+source = "git+https://github.com/smearor/smearor-translucency.git#462fefa50275742a36d87fb425d0bca0ea4fe7fa"
+dependencies = [
+ "glib",
+ "gtk4",
+ "smearor-commons-color",
+ "smearor-commons-contract",
+ "smearor-commons-daemon",
+ "smearor-commons-timing",
+ "smearor-translucency",
+ "smearor-translucency-model",
+ "tracing",
+]
+
+[[package]]
+name = "smearor-translucency-model"
+version = "0.2.0"
+source = "git+https://github.com/smearor/smearor-translucency.git#462fefa50275742a36d87fb425d0bca0ea4fe7fa"
+dependencies = [
+ "glib",
+ "serde",
+ "smearor-commons-animation",
+ "smearor-commons-color",
+ "smearor-commons-contract",
+ "smearor-commons-geometry",
+ "smearor-commons-timing",
+ "thiserror 2.0.28",
 ]
 
 [[package]]
@@ -4445,6 +4614,9 @@ dependencies = [
  "smearor-commons-geometry",
  "smearor-commons-layout",
  "smearor-commons-xdg",
+ "smearor-shell",
+ "smearor-translucency",
+ "smearor-translucency-model",
  "tangible-objects-engine",
  "tangible-objects-model",
  "tangible-objects-runtime",

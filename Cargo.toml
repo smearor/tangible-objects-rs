@@ -30,6 +30,9 @@ smearor-commons-geometry = { git = "https://github.com/smearor/smearor-commons.g
 smearor-commons-layout = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-timing = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-xdg = { git = "https://github.com/smearor/smearor-commons.git" }
+smearor-shell = { git = "https://github.com/smearor/smearor-shell.git" }
+smearor-translucency = { git = "https://github.com/smearor/smearor-translucency.git" }
+smearor-translucency-model = { git = "https://github.com/smearor/smearor-translucency.git" }
 floating-board = { git = "https://github.com/smearor/floating-board-rs.git", features = ["adwaita"] }
 # core
 serde = { version = "1.0", features = ["derive"] }

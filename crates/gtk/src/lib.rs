@@ -11,6 +11,7 @@
 mod background_alpha;
 mod calibration_source;
 mod card_layout;
+mod contracts;
 mod dead_zone_ring;
 mod dead_zones_card;
 mod device_card;
@@ -44,10 +45,7 @@ mod touches_card;
 mod training_card;
 mod visualization_card;
 
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
-
+use cairo::Region;
 use floating_board::BoundsMode;
 use floating_board::CardAnchor;
 use floating_board::CardCloseAction;
@@ -67,12 +65,16 @@ use gtk4::EventControllerKey;
 use gtk4::EventControllerLegacy;
 use gtk4::Overlay;
 use gtk4::PropagationPhase;
+use gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION;
 use gtk4::gdk::Display;
 use gtk4::gdk::EventType;
 use gtk4::gdk::Key;
+use gtk4::gdk::Surface;
 use gtk4::glib::ControlFlow;
 use gtk4::glib::Propagation;
+use gtk4::glib::timeout_add_local;
 use gtk4::prelude::*;
+use gtk4::style_context_add_provider_for_display;
 use gtk4_layer_shell::Edge;
 use gtk4_layer_shell::KeyboardMode;
 use gtk4_layer_shell::Layer;
@@ -81,6 +83,11 @@ use i18n_embed_fl::fl;
 use smearor_commons_geometry::Pixels;
 use smearor_commons_geometry::Size;
 use smearor_commons_geometry::Vec2;
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 use tangible_objects_model::DetectionConfig;
 use tangible_objects_model::PatternBuf;
 use tracing::debug;
@@ -182,10 +189,10 @@ pub fn run_gui(
         bg_provider.load_from_string(&options.background_alpha.surface_bg_css());
         drawing_area.add_css_class("surface-bg");
         if let Some(display) = Display::default() {
-            gtk4::style_context_add_provider_for_display(
+            style_context_add_provider_for_display(
                 &display,
                 &bg_provider,
-                gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+                STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
         }
 
@@ -448,8 +455,14 @@ pub fn run_gui(
         }
 
         // Touch passthrough: input reaches the cards; everything else
-        // falls through to the desktop.
-        passthrough::wire_passthrough(&board, &state_app);
+        // falls through to the desktop. The uploaded-region cell is
+        // shared with the surface contract backend so
+        // `ClickThroughRegion` reports what the surface actually got.
+        let last_applied = Rc::new(RefCell::new(Option::<(
+            Region,
+            Surface,
+        )>::None));
+        passthrough::wire_passthrough(&board, &state_app, last_applied.clone());
 
         let window = ApplicationWindow::builder()
             .application(app)
@@ -545,7 +558,7 @@ pub fn run_gui(
         // beneath - the theme paints the window background opaque by
         // default, covering the translucent cairo fill. Only the
         // window *background* is cleared; contents stay opaque.
-        let provider = gtk4::CssProvider::new();
+        let provider = CssProvider::new();
         // `.round-button` turns the menu card's folded-content FAB into
         // a circle (same recipe as the floating-board demo). `.badge-fab`
         // is the thumb-sized variant for count badges: translucent
@@ -569,6 +582,15 @@ pub fn run_gui(
             );
         }
 
+        // Contract surface: `io.smearor.Surface1` on the daemon's
+        // shared state - env overrides apply at install, the 33 ms
+        // tick polls the diff. Keep-alive lives in the tick closure.
+        let contracts = contracts::install(
+            app.dbus_connection().as_ref(),
+            state_app.clone(),
+            last_applied,
+        );
+
         window.fullscreen();
         window.set_visible(visible_app);
 
@@ -585,8 +607,9 @@ pub fn run_gui(
         let mut last_hot = 0u64;
         let mut last_cold = 0u64;
         let mut ticks = 0u64;
-        gtk4::glib::timeout_add_local(Duration::from_millis(33), move || {
+        timeout_add_local(Duration::from_millis(33), move || {
             ticks = ticks.wrapping_add(1);
+            contracts.poll();
             let (visible, hot, cold, flash) = state_tick
                 .lock()
                 .map(|s| {

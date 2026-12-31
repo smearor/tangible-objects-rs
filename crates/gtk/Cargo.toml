@@ -27,6 +27,9 @@ smearor-commons-drawing = { workspace = true, features = ["cairo"] }
 smearor-commons-geometry = { workspace = true, features = ["cairo"] }
 smearor-commons-layout.workspace = true
 smearor-commons-xdg.workspace = true
+smearor-shell.workspace = true
+smearor-translucency.workspace = true
+smearor-translucency-model.workspace = true
 tracing.workspace = true
 tangible-objects-runtime = { workspace = true, features = ["gui"] }
 tokio.workspace = true

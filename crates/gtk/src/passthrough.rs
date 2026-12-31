@@ -7,7 +7,10 @@ use cairo::RectangleInt;
 use floating_board::CardGeometry;
 use floating_board::FloatingBoard;
 use gtk4::cairo::Region;
+use gtk4::gdk::Surface;
 use gtk4::glib::ControlFlow;
+use gtk4::glib::timeout_add_local;
+use gtk4::graphene::Point;
 use gtk4::prelude::*;
 use smearor_commons_geometry::Circle;
 use smearor_commons_geometry::Millimeters;
@@ -95,8 +98,13 @@ struct RegionInputs {
 /// inputs change (or on the periodic safety rebuild) - an idle board
 /// must not burn a fullscreen rasterization plus Wayland round-trip
 /// every 100 ms. Called once from `run_gui` after the `FloatingBoard`
-/// exists.
-pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) {
+/// exists. `last_applied` is caller-owned so the `io.smearor.Surface1`
+/// backend reports the uploaded region live.
+pub fn wire_passthrough(
+    board: &FloatingBoard,
+    state: &Arc<Mutex<SharedState>>,
+    last_applied: Rc<RefCell<Option<(Region, Surface)>>>,
+) {
     let board_sync = board.clone();
     let state_passthrough = state.clone();
     // Board-side change signal: card set, visibility and geometry
@@ -112,7 +120,7 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
     let dirty = board_dirty.clone();
     board.connect_card_visibility_changed(move |_, _| dirty.set(true));
     let mut applied = false;
-    let mut applied_surface: Option<gtk4::gdk::Surface> = None;
+    let mut applied_surface: Option<Surface> = None;
     let mut applied_region_hash = 0u64;
     // The last region uploaded to the surface plus its surface - the
     // frame-clock repair hook re-uploads it after every paint phase:
@@ -120,14 +128,15 @@ pub fn wire_passthrough(board: &FloatingBoard, state: &Arc<Mutex<SharedState>>) 
     // under client decoration, which overwrites the surface input region
     // with the full window rect (resize handles), so any relayout that
     // reaches the window clobbers passthrough between rebuild ticks.
-    let last_applied = Rc::new(RefCell::new(Option::<(Region, gtk4::gdk::Surface)>::None));
-    let mut repair_hooked_surface: Option<gtk4::gdk::Surface> = None;
+    // The cell is caller-owned - the surface contract backend reads
+    // it for `ClickThroughRegion`.
+    let mut repair_hooked_surface: Option<Surface> = None;
     let mut last_inputs: Option<RegionInputs> = None;
     let mut last_snapshot: Option<BoardSnapshot> = None;
     let mut last_events: (BTreeMap<String, u64>, Option<Vec2<Pixels>>) = Default::default();
     let mut diagnostics_written = false;
     let mut ticks = 0u64;
-    gtk4::glib::timeout_add_local(Duration::from_millis(100), move || {
+    timeout_add_local(Duration::from_millis(100), move || {
         ticks = ticks.wrapping_add(1);
         // Read the flag and the zone inputs under lock, drop it before
         // the GTK surface calls - `set_input_region` may dispatch into
@@ -377,7 +386,7 @@ fn passthrough_region(
     if region.is_empty() {
         return Some((region, Vec2::ZERO));
     }
-    let origin = board.compute_point(&native, &gtk4::graphene::Point::new(0.0, 0.0))?;
+    let origin = board.compute_point(&native, &Point::new(0.0, 0.0))?;
     region.translate(origin.x().round() as i32, origin.y().round() as i32);
     Some((
         region,
@@ -397,10 +406,7 @@ fn passthrough_region(
 /// are deduplicated by `gdk_surface_set_input_region`'s own
 /// `cairo_region_equal` check, so an idle frame costs a region compare
 /// and no Wayland round-trip.
-fn wire_region_repair(
-    surface: &gtk4::gdk::Surface,
-    last_applied: &Rc<RefCell<Option<(Region, gtk4::gdk::Surface)>>>,
-) {
+fn wire_region_repair(surface: &Surface, last_applied: &Rc<RefCell<Option<(Region, Surface)>>>) {
     let clock = surface.frame_clock();
     // Both signals: `layout` runs after GTK's own relayout handler in
     // connect order (GTK hooked the clock when the window realized, we
@@ -416,7 +422,7 @@ fn wire_region_repair(
 /// Uploads the cached passthrough region to its surface - a no-op at
 /// the Wayland level when the live region already matches, because
 /// `gdk_surface_set_input_region` skips equal regions internally.
-fn reapply_region(last_applied: &Rc<RefCell<Option<(Region, gtk4::gdk::Surface)>>>) {
+fn reapply_region(last_applied: &Rc<RefCell<Option<(Region, Surface)>>>) {
     if let Some((region, surface)) = last_applied.borrow().as_ref() {
         surface.set_input_region(Some(region));
     }
@@ -444,8 +450,9 @@ fn first_rectangle(region: &Region) -> Option<Rect<Pixels, i32>> {
 }
 
 /// Content hash of the region's rectangle list - the change signal
-/// gating `set_input_region` re-uploads.
-fn region_hash(region: &Region) -> u64 {
+/// gating `set_input_region` re-uploads. `pub(crate)` for the surface
+/// contract backend's `ClickThroughRegion` poll diff.
+pub(crate) fn region_hash(region: &Region) -> u64 {
     let mut hasher = DefaultHasher::new();
     for index in 0..region.num_rectangles() {
         let rect = region.rectangle(index);
@@ -656,6 +663,7 @@ fn union_suppressed_fields(
 #[cfg(test)]
 mod tests {
     use cairo::RectangleInt;
+    use cairo::Region;
     use smearor_commons_geometry::Circle;
     use smearor_commons_geometry::Pixels;
     use smearor_commons_geometry::Vec2;
@@ -701,11 +709,11 @@ mod tests {
     /// the passed `RectangleInt` - the diagnostics rely on it.
     #[test]
     fn cairo_extents_write_back() {
-        let region = gtk4::cairo::Region::create();
+        let region = Region::create();
         region
-            .union_rectangle(&gtk4::cairo::RectangleInt::new(10, 20, 30, 40))
+            .union_rectangle(&RectangleInt::new(10, 20, 30, 40))
             .expect("union");
-        let extents = gtk4::cairo::RectangleInt::new(0, 0, 0, 0);
+        let extents = RectangleInt::new(0, 0, 0, 0);
         region.extents(&extents);
         assert_eq!(
             (extents.x(), extents.y(), extents.width(), extents.height()),

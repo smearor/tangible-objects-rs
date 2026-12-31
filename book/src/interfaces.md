@@ -12,6 +12,13 @@ time.
 | GraphQL | `--graphql-listen <addr>` | HTTP + WebSocket | `GET /` GraphiQL · `POST /graphql` queries+mutations · `GET /graphql` `graphql-transport-ws` subscriptions |
 | MCP | `--mcp-listen <addr>` | streamable HTTP (`/mcp`) + stdio | tools + `tangible://` resources |
 | D-Bus | `--dbus` | session bus | `io.smearor.TangibleObjects1` |
+| smearor contract | `--gui` | session bus | `io.smearor.Surface1` on `io.smearor.tangible-objects` |
+
+The smearor contract needs no flag: a `--gui` run registers
+`io.smearor.Surface1` (`ClickThrough`, `ClickThroughRegion`,
+`BackgroundOpacity`, `Hidden`) on the `GApplication`'s bus name so the
+process manager can adopt and drive the surface. Writes funnel through
+the same `ControlCommand`s the interfaces issue.
 
 GraphQL and MCP are independent axum servers, each on its own thread and
 tokio runtime — enabling both on the same address fails with *address
