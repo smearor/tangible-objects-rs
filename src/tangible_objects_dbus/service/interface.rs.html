@@ -4,7 +4,7 @@
 <a href=#4 id=4 data-nosnippet>4</a>//! are part of the interface contract).
 <a href=#5 id=5 data-nosnippet>5</a>//!
 <a href=#6 id=6 data-nosnippet>6</a>//! zbus generates one `Interface` impl per `#[interface]` block, so
-<a href=#7 id=7 data-nosnippet>7</a>//! the methods of `org.tangibleobjects.Engine1` cannot be split
+<a href=#7 id=7 data-nosnippet>7</a>//! the methods of `io.smearor.TangibleObjects1` cannot be split
 <a href=#8 id=8 data-nosnippet>8</a>//! across impl blocks - delegation keeps the file readable instead.
 <a href=#9 id=9 data-nosnippet>9</a>//! The NewType arguments are wire-transparent: `zbus::Type`
 <a href=#10 id=10 data-nosnippet>10</a>//! maps them onto the same `s`/`u`/`t`/`d` signatures the plain
@@ -41,7 +41,7 @@
 <a href=#41 id=41 data-nosnippet>41</a><span class="kw">use </span><span class="kw">crate</span>::service::api;
 <a href=#42 id=42 data-nosnippet>42</a><span class="kw">use </span><span class="kw">crate</span>::service::engine_service::EngineService;
 <a href=#43 id=43 data-nosnippet>43</a>
-<a href=#44 id=44 data-nosnippet>44</a><span class="attr">#[interface(name = <span class="string">"org.tangibleobjects.Engine1"</span>)]
+<a href=#44 id=44 data-nosnippet>44</a><span class="attr">#[interface(name = <span class="string">"io.smearor.TangibleObjects1"</span>)]
 <a href=#45 id=45 data-nosnippet>45</a></span><span class="kw">impl </span>EngineService {
 <a href=#46 id=46 data-nosnippet>46</a>    <span class="doccomment">/// All currently tracked tangibles.
 <a href=#47 id=47 data-nosnippet>47</a>    </span><span class="kw">async fn </span>list_tangibles(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; Vec&lt;TrackedTangible&gt; {
