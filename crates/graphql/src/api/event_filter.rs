@@ -83,10 +83,7 @@ impl EventFilter {
         {
             return false;
         }
-        if event.kind == EventKind::TouchPointsUpdated && !self.touch_limiter.acquire() {
-            return false;
-        }
-        true
+        event.kind != EventKind::TouchPointsUpdated || self.touch_limiter.acquire()
     }
 }
 
