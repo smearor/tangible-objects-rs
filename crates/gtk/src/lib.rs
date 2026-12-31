@@ -162,7 +162,7 @@ pub fn run_gui(
     });
 
     let app = Application::builder()
-        .application_id("dev.aschaeffer.tangible-objects")
+        .application_id("io.smearor.tangible-objects")
         .build();
 
     let state_app = state.clone();

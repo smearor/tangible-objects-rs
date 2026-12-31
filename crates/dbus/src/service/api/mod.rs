@@ -1,4 +1,4 @@
-//! Method bodies of the `org.tangibleobjects.Engine1` interface -
+//! Method bodies of the `io.smearor.TangibleObjects1` interface -
 //! one file per topic; the `#[interface]` impl in
 //! `crate::service::interface` delegates here.
 

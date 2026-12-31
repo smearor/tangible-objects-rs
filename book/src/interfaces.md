@@ -11,7 +11,7 @@ time.
 |-----------|--------|-----------|----------|
 | GraphQL | `--graphql-listen <addr>` | HTTP + WebSocket | `GET /` GraphiQL · `POST /graphql` queries+mutations · `GET /graphql` `graphql-transport-ws` subscriptions |
 | MCP | `--mcp-listen <addr>` | streamable HTTP (`/mcp`) + stdio | tools + `tangible://` resources |
-| D-Bus | `--dbus` | session bus | `org.tangibleobjects.Engine1` |
+| D-Bus | `--dbus` | session bus | `io.smearor.TangibleObjects1` |
 
 GraphQL and MCP are independent axum servers, each on its own thread and
 tokio runtime — enabling both on the same address fails with *address

@@ -11,7 +11,7 @@ its own flag and backed by the same `EngineHandle` (broadcast
 |-----------|--------|-----------|-----------------|
 | GraphQL | `--graphql-listen <addr>` | HTTP + WebSocket | `GET /` GraphiQL IDE · `POST /graphql` queries+mutations · `GET /graphql` `graphql-transport-ws` subscriptions |
 | MCP | `--mcp-listen <addr>` | streamable HTTP (`/mcp`) + stdio | tools + `tangible://` resources |
-| D-Bus | `--dbus` | session bus | service `org.tangibleobjects.Engine1` |
+| D-Bus | `--dbus` | session bus | service `io.smearor.TangibleObjects1` |
 
 GraphQL and MCP are two independent axum servers, each on its own
 thread and tokio runtime - enabling both on the same address fails with
@@ -81,7 +81,7 @@ Read-only snapshots under `tangible://`: `tangible://tangibles`,
 
 ## D-Bus notes
 
-- Service `org.tangibleobjects.Engine1` on the **session** bus - no TCP
+- Service `io.smearor.TangibleObjects1` on the **session** bus - no TCP
   port; permissions follow the bus policy.
 - `register_*` calls read the caller's unique bus name from the message
   header when `owner` is empty; the daemon watches `NameOwnerChanged`

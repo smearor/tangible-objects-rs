@@ -4,7 +4,7 @@
 //! are part of the interface contract).
 //!
 //! zbus generates one `Interface` impl per `#[interface]` block, so
-//! the methods of `org.tangibleobjects.Engine1` cannot be split
+//! the methods of `io.smearor.TangibleObjects1` cannot be split
 //! across impl blocks - delegation keeps the file readable instead.
 //! The NewType arguments are wire-transparent: `zbus::Type`
 //! maps them onto the same `s`/`u`/`t`/`d` signatures the plain
@@ -41,7 +41,7 @@ use zbus::object_server::SignalEmitter;
 use crate::service::api;
 use crate::service::engine_service::EngineService;
 
-#[interface(name = "org.tangibleobjects.Engine1")]
+#[interface(name = "io.smearor.TangibleObjects1")]
 impl EngineService {
     /// All currently tracked tangibles.
     async fn list_tangibles(&self) -> Vec<TrackedTangible> {

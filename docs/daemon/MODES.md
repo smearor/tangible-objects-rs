@@ -61,7 +61,7 @@ touchscreen via the device registry when `--device` is omitted
 |--------|-------|-------|
 | `--graphql-listen <addr>` | `127.0.0.1:8080` | GraphQL endpoint incl. GraphiQL on `GET /` |
 | `--mcp-listen <addr>` | `127.0.0.1:8090` | MCP streamable HTTP on `/mcp` |
-| `--dbus` | flag | `org.tangibleobjects.Engine1` on the session bus |
+| `--dbus` | flag | `io.smearor.TangibleObjects1` on the session bus |
 
 All three may run in parallel ([`../interfaces/OVERVIEW.md`](../interfaces/OVERVIEW.md)).
 

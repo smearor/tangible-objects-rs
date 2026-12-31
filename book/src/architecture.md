@@ -51,7 +51,7 @@ graph BT
 | `tangible-objects-engine` | Consumes `RawEvent`s, detects tangibles/fields/spells, emits `EngineFrame`/`EngineEvent`; hosts the filter `Pipeline` | `model` |
 | `tangible-objects-runtime` | Event hub: `broadcast<DomainEvent>`, `watch<EngineSnapshot>`, `mpsc<ControlCommand>`; publishes `EngineHandle` | `engine`, `model` |
 | `tangible-objects-graphql` | GraphQL query/mutation/subscription via axum + async-graphql; `schema.graphql` is checked in | `runtime`, `engine`, `model` |
-| `tangible-objects-dbus` | `org.tangibleobjects.Engine1` on the session bus; methods + per-kind signals | `runtime`, `engine`, `model` |
+| `tangible-objects-dbus` | `io.smearor.TangibleObjects1` on the session bus; methods + per-kind signals | `runtime`, `engine`, `model` |
 | `tangible-objects-mcp` | MCP tools + `tangible://` resources (stdio, streamable HTTP) | `runtime`, `model` |
 | `tangible-objects-gtk` | Daemon-embedded GTK4 visualization (`--gui`) — shares state in-process, not a remote client | `runtime`, `model`, `floating-board`, `smearor-commons-*` |
 | `tangible-objects-analysis` | Offline `.jsonl` reports: deviations, tolerances, flappy, similarity | `model` |
@@ -104,7 +104,7 @@ CLI flag:
 - **GraphQL** (`--graphql-listen <addr>`): axum server on its own thread
   and tokio runtime. Routes: `GET /` (GraphiQL IDE), `POST /graphql`
   (queries and mutations), `GET /graphql` (WebSocket subscriptions).
-- **D-Bus** (`--dbus`): service `org.tangibleobjects.Engine1` on the
+- **D-Bus** (`--dbus`): service `io.smearor.TangibleObjects1` on the
   session bus. No TCP port.
 - **MCP** (`--mcp-listen <addr>`): axum server on its own thread and
   tokio runtime. Route: `/mcp` (streamable HTTP transport), plus stdio

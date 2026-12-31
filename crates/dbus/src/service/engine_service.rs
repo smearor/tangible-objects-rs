@@ -1,5 +1,5 @@
 //! `EngineService` - the D-Bus service object served at
-//! `/org/tangibleobjects/Engine`; the `#[interface]` impl lives in
+//! `/io/smearor/TangibleObjects`; the `#[interface]` impl lives in
 //! `crate::service::interface`, method bodies in `crate::service::api`.
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ use zbus::names::UniqueName;
 /// under - drives automatic cleanup when the name vanishes.
 pub type OwnerSessions = Arc<Mutex<HashMap<String, HashSet<Owner>>>>;
 
-/// D-Bus service object served at `/org/tangibleobjects/Engine`.
+/// D-Bus service object served at `/io/smearor/TangibleObjects`.
 ///
 /// Methods read the latest snapshot or forward control commands to the
 /// device loop; signals are emitted via

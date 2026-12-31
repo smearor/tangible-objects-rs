@@ -19,10 +19,10 @@ use zbus::fdo::DBusProxy;
 use zbus::object_server::SignalEmitter;
 
 /// Well-known bus name of the daemon's D-Bus service.
-pub const BUS_NAME: &str = "org.tangibleobjects.Engine";
+pub const BUS_NAME: &str = "io.smearor.tangible-objects.Engine";
 
 /// Object path of the engine service.
-pub const OBJECT_PATH: &str = "/org/tangibleobjects/Engine";
+pub const OBJECT_PATH: &str = "/io/smearor/TangibleObjects";
 
 /// Serves the D-Bus interface on the session bus and forwards domain
 /// events as signals until the device loop stops.

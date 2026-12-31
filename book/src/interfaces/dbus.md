@@ -1,6 +1,6 @@
 # D-Bus
 
-`--dbus` publishes `org.tangibleobjects.Engine1` on the **session**
+`--dbus` publishes `io.smearor.TangibleObjects1` on the **session**
 bus — no TCP port, permissions follow the bus policy. Methods mirror
 the GraphQL surface in snake_case; per-kind signals carry the event
 stream.
